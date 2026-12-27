@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Programs{% endblock %}
+{% block main %}
+<h1>Programs</h1>
+<div class="scroll"><table>
+  <thead><tr><th>Program</th><th>Confirmed</th><th>To check by hand</th><th>Last scan</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td><a href="/programs/{{ r.id }}">{{ r.name }}</a><span class="sub">{{ r.allow | join(", ") }}</span></td>
+    <td class="num">{{ r.confirmed }}</td><td class="num">{{ r.manual }}</td>
+    <td>{% if r.scan %}{{ r.scan.status | capitalize }}<span class="sub">{{ r.scan.started | when }}</span>{% else %}Never scanned{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

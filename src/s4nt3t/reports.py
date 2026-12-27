@@ -1,0 +1,115 @@
+"""Drafts reports. A draft claims only what the evidence shows."""
+
+from __future__ import annotations
+
+import re
+import shlex
+from urllib.parse import urlsplit
+
+from .db import Database
+
+# kind: (weakness, impact, fix)
+TEXT = {
+    "exposed-git": (
+        "CWE-527: Exposure of version-control repository",
+        "Anyone can read Git repository files from the web server. That may allow the source code "
+        "to be rebuilt. I read only the HEAD file and did not download the repository.",
+        "Block web access to the .git folder and deploy without it. If the history holds "
+        "passwords or keys, replace them.",
+    ),
+    "exposed-env": (
+        "CWE-200: Exposure of sensitive information",
+        "Anyone can read this settings file. I hid the values below and did not use any of them.",
+        "Move the file out of the web root, block access to it, and replace every secret in it.",
+    ),
+    "directory-listing": (
+        "CWE-548: Exposure of information through directory listing",
+        "Anyone can see which files this folder holds. The harm depends on those files, and I did "
+        "not open them.",
+        "Turn off directory listing for this folder and remove files that shouldn't be public.",
+    ),
+    "cors": (
+        "CWE-942: Overly permissive cross-domain policy",
+        "The server accepts any origin and allows credentials. If this address returns private "
+        "data to signed-in users, another website could read it. I tested without signing in, so "
+        "I have not shown private data being read.",
+        "Allow only a fixed list of trusted origins, and never copy the Origin header back.",
+    ),
+    "open-redirect": (
+        "CWE-601: Open redirect",
+        "A link on this trusted domain can send visitors to any outside site, which helps "
+        "phishing.",
+        "Redirect only to paths on this site, or to a fixed list of addresses.",
+    ),
+    "reflected-input": (
+        "CWE-79: Cross-site scripting (possible)",
+        "HTML from the address is placed in the page as real markup. I used a harmless made-up "
+        "tag and did not run any script, so script execution is likely but not shown.",
+        "Escape this value for the place it appears in, and add a Content-Security-Policy.",
+    ),
+}
+
+
+class ReportError(RuntimeError):
+    """The report can't be exported yet."""
+
+
+def fence(text: str) -> str:
+    """A code block that text from a target can't break out of."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    marks = "`" * max(3, longest + 1)
+    return f"{marks}\n{text}\n{marks}"
+
+
+def _plain(text: str) -> str:
+    """Scanner text on one line, unable to start Markdown or HTML of its own."""
+    return re.sub(r"([\\`*_\[\]<>#|])", r"\\\1", " ".join(text.split()))
+
+
+def _steps(finding: dict) -> str:
+    extra = ""
+    if finding["kind"] == "cors" and finding["evidence"]:
+        origin = re.search(r"(?mi)^origin: (\S+)$", finding["evidence"][0]["request"])
+        extra = " -H " + shlex.quote(f"Origin: {origin.group(1)}") if origin else ""
+    command = f"curl -i{extra} {shlex.quote(finding['url'])}"
+    return f"1. Send this request:\n\n{fence(command)}\n\n2. Compare the reply with the evidence."
+
+
+def write(finding: dict) -> str:
+    unsure = "The cause is not confirmed yet. Check it by hand before you submit this."
+    weakness, impact, fix = TEXT.get(finding["kind"], ("To be decided", unsure, "To be decided."))
+    parts = [f"# {_plain(finding['title'])} on {urlsplit(finding['url']).netloc}"]
+    if finding["status"] != "confirmed":
+        parts.append("> **Not confirmed.** Check this finding by hand before you submit it.")
+    parts += [
+        f"**Suggested severity:** {finding['severity']}  \n**Weakness:** {weakness}",
+        f"## Affected address\n\n{fence(finding['url'])}",
+        f"## Summary\n\n{_plain(finding['detail']) or 'Describe the problem here.'}",
+        f"## Steps to reproduce\n\n{_steps(finding)}",
+        "## Evidence",
+    ]
+    for item in finding["evidence"]:
+        parts.append(
+            f"Request:\n\n{fence(item['request'])}\n\nResponse:\n\n{fence(item['response'])}"
+        )
+    parts += [f"## Impact\n\n{impact}", f"## Suggested fix\n\n{fix}"]
+    return "\n\n".join(parts) + "\n"
+
+
+def draft(db: Database, finding_id: int) -> dict:
+    finding = db.finding(finding_id)
+    if not finding:
+        raise ReportError("That finding doesn't exist.")
+    db.save_report(finding_id, write(finding), edited=False)
+    return db.report(finding_id)  # type: ignore[return-value]
+
+
+def get_or_draft(db: Database, finding_id: int) -> dict:
+    return db.report(finding_id) or draft(db, finding_id)
+
+
+def export(db: Database, finding_id: int) -> str:
+    report = db.report(finding_id)
+    if not report or not report["reviewed"]:
+        raise ReportError("Mark the report as reviewed before you export it.")
+    return report["body"]

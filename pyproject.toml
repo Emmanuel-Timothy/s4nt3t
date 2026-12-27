@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "s4nt3t"
+version = "0.1.0"
+description = "Finds likely bugs in programs you may test, confirms them harmlessly, and drafts the report."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+  "mitmproxy>=12.3,<13",
+  "httpx>=0.28,<1",
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "jinja2>=3.1",
+  "python-multipart>=0.0.9",
+]
+
+[project.scripts]
+s4nt3t = "s4nt3t.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S603", "S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
