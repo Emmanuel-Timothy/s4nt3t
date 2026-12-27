@@ -130,7 +130,9 @@ class Guard:
             except OSError as exc:
                 data.server.error = f"Could not look up {host}: {exc}"
                 return
-            found = [str(i[4][0]) for i in info]
+            # IPv4 first: many machines, WSL included, look up IPv6 addresses they can't reach.
+            info.sort(key=lambda entry: entry[0] != socket.AF_INET)
+            found = [str(entry[4][0]) for entry in info]
         for ip in found:
             decision = self.scope.check_address(ip)
             if not decision.allowed:

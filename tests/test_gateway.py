@@ -100,6 +100,19 @@ def test_a_name_works_on_a_local_target(start, target):
     assert client.get(f"http://localhost:{target.port}/").status_code == 200
 
 
+def test_ipv4_is_used_when_ipv6_is_listed_first(start, target, monkeypatch):
+    def both(host, port, *_args, **_kwargs):
+        kind = (socket.SOCK_STREAM, 6, "")
+        return [
+            (socket.AF_INET6, *kind, ("::1", port, 0, 0)),
+            (socket.AF_INET, *kind, ("127.0.0.1", port)),
+        ]
+
+    client = start(["dual.test"])
+    monkeypatch.setattr(socket, "getaddrinfo", both)
+    assert client.get(f"http://dual.test:{target.port}/").status_code == 200
+
+
 def test_https_requests_are_checked_in_full(start, tls_target):
     client = start(["localhost"], ["/admin"])
     assert client.get(f"https://localhost:{tls_target.port}/").status_code == 200
