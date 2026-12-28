@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Scan of {{ program.name }}{% endblock %}
+{% block main %}
+<header class="top"><h1>Scan of {{ program.name }}</h1><a href="/programs/{{ program.id }}">Open {{ program.name }}</a></header>
+<section id="scan" class="scan" {% if state.active %}data-live="/programs/{{ program.id }}/live"{% endif %} aria-label="Scan">
+  {{ parts.scan_progress(program, state, blocked) }}
+  {% if state.active %}<div class="actions">{{ parts.stop_button(program) }}</div>{% endif %}
+</section>
+<dl class="facts spaced">
+  <div><dt>Hosts looked up</dt><dd class="num">{{ counts.host }}</dd></div>
+  <div><dt>Sites that answered</dt><dd class="num">{{ counts.site }}</dd></div>
+  <div><dt>Pages mapped</dt><dd class="num">{{ counts.page }}</dd></div>
+</dl>
+<h2>Last seen in this scan <span class="count">{{ findings | length }}</span></h2>
+{% if findings %}{{ parts.findings_table(findings) }}{% else %}<p>No findings. If a later scan saw a finding again, it is listed there instead.</p>{% endif %}
+{% endblock %}

@@ -3,17 +3,17 @@
 {% block main %}
 <header class="top"><div><h1>Map of {{ program.name }}</h1>
 <p class="scope">From the scan started {{ scan.started | when }}</p></div>
-<a href="/programs/{{ program.id }}">Back to {{ program.name }}</a></header>
+<a href="/assets?program={{ program.id }}">Back to assets</a></header>
 
 <h2>Sites <span class="count">{{ sites | length }}</span></h2>
-{% if sites %}<div class="scroll"><table>
+{% if sites %}<div class="scroll"><table class="list">
   <thead><tr><th>Address</th><th>Status</th><th>Runs</th></tr></thead>
   <tbody>{% for s in sites %}<tr><td>{{ s.value }}<span class="sub">{{ s.data.title }}</span></td><td class="num">{{ s.data.status }}</td><td>{{ (s.data.tech or []) | join(", ") or "Not recognised" }}</td></tr>{% endfor %}</tbody>
 </table></div>{% else %}<p>No site has answered yet.</p>{% endif %}
 
 {% if libraries %}
 <h2>JavaScript libraries <span class="count">{{ libraries | length }}</span></h2>
-<div class="scroll"><table>
+<div class="scroll"><table class="list">
   <thead><tr><th>Library</th><th>Version</th><th>Seen on</th></tr></thead>
   <tbody>{% for l in libraries %}<tr><td>{{ l.data.name }}</td><td class="num">{{ l.data.version }}</td><td>{{ l.data.site }}</td></tr>{% endfor %}</tbody>
 </table></div>
@@ -22,7 +22,7 @@
 <h2>Addresses from scripts and APIs <span class="count">{{ endpoints | length }}</span></h2>
 {% if endpoints %}
 <p>S4nt3t opens only GET addresses. Check the others by hand, if the program's rules allow it.</p>
-<div class="scroll"><table>
+<div class="scroll"><table class="list">
   <thead><tr><th>Method</th><th>Address</th><th>Status</th><th>Found in</th></tr></thead>
   <tbody>{% for e in endpoints %}<tr><td>{{ "Unknown" if e.data.method == "?" else e.data.method }}</td><td class="address">{{ e.data.url }}{% if e.data.note %}<span class="sub">{{ e.data.note }}</span>{% endif %}</td><td class="num">{{ e.data.status or "Not opened" }}</td><td>{{ e.data.source }}</td></tr>{% endfor %}</tbody>
 </table></div>

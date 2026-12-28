@@ -139,6 +139,124 @@ def test_dismiss(browser, finding, db):
     assert browser.post(f"/findings/{finding}/status", data=data).status_code == 400
 
 
+@pytest.fixture
+def two_programs(browser, db):
+    """Two scanned programs. Returns the finding ids: two in acme, then one in other."""
+    ids = []
+    for name, host in (("acme", "api.acme.example"), ("other", "other.example")):
+        save(browser, name=name, allow=host, rules_ok="true")
+        program = db.program(name)["id"]
+        scan = db.create_scan(program)
+        db.add_item(scan, "host", host)
+        db.add_item(scan, "host", f"quiet.{host}")
+        db.add_item(scan, "site", f"https://{host}", {"status": 200, "tech": [f"{name}-tech"]})
+        db.add_item(scan, "page", f"https://{host}:443/a")
+        db.add_item(scan, "page", f"https://{host}/b?x=1")
+        db.log_request(scan, "GET", f"https://{host}/", 200)
+        db.update_scan(scan, status="finished", finished=db.scan(scan)["started"] + 65)
+        for severity in ("high", "low") if name == "acme" else ("medium",):
+            values = {"kind": "cors", "title": f"{name} {severity} bug", "severity": severity}
+            values |= {"url": f"https://{host}/{severity}", "source": "s4nt3t"}
+            values["evidence"] = [{"request": "GET / HTTP/1.1", "response": "ok"}]
+            ids.append(db.record_finding(program, scan, severity, values)[0])
+    return ids
+
+
+@pytest.mark.parametrize("path", ["/", "/assets", "/scans", "/findings", "/reports"])
+def test_every_page_works_before_any_scan(browser, path):
+    save(browser)
+    assert browser.get(path).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/assets", "/scans", "/findings", "/reports"])
+def test_menu_pages_keep_to_the_chosen_program(browser, two_programs, db, path):
+    for finding in two_programs:
+        browser.get(f"/findings/{finding}/report")
+    acme = db.program("acme")["id"]
+    page = browser.get(f"{path}?program={acme}").text
+    main = page[page.index("<main") :]
+    options = re.compile(r"<option.*?</option>")  # the scan form offers every program
+    assert "acme" in main and "other" not in options.sub("", main)
+    assert f'href="/findings?program={acme}"' in page
+    assert browser.get(f"{path}?program=99").status_code == 404
+    assert browser.get(f"{path}?program=x").status_code == 404
+
+
+def test_findings_can_be_filtered(browser, two_programs):
+    def shown(query):
+        return re.findall(r">(\w+ \w+ bug)</a>", browser.get(f"/findings{query}").text)
+
+    assert shown("") == ["acme high bug", "other medium bug", "acme low bug"]
+    assert shown("?severity=high") == ["acme high bug"]
+    assert shown("?q=OTHER+medium") == ["other medium bug"]
+    assert shown("?status=confirmed") == []
+
+
+def test_findings_can_be_dismissed_and_reopened_together(browser, two_programs, db):
+    high, low, medium = two_programs
+    db.update_finding(medium, status="confirmed")
+    form = {"form_key": browser.key, "chosen_ids": [high, low], "action": "dismiss", "q": "acme"}
+    assert browser.post("/findings", data={**form, "form_key": "no"}).status_code == 403
+    assert browser.post("/findings", data=form).url.query == b"q=acme"
+    assert [db.finding(i)["status"] for i in two_programs] == [
+        "dismissed",
+        "dismissed",
+        "confirmed",
+    ]
+    browser.post("/findings", data={**form, "chosen_ids": [low, medium], "action": "reopen"})
+    assert [db.finding(i)["status"] for i in two_programs] == [
+        "dismissed",
+        "candidate",
+        "confirmed",
+    ]
+    assert browser.post("/findings", data={**form, "action": "confirm"}).status_code == 400
+
+
+def test_assets_gather_what_scans_saw(browser, two_programs, db):
+    page = browser.get("/assets?tech=acme-tech").text
+    assert "https://api.acme.example" in page and "https://other.example" not in page
+    assert "quiet.api.acme.example" in page and "didn't answer (2)" in page
+    acme = db.program("acme")["id"]
+    site = browser.get("/assets/site", params={"program": acme, "url": "https://api.acme.example"})
+    assert "/b?x=1" in site.text and ":443/a" in site.text and "acme high bug" in site.text
+    missing = {"program": acme, "url": "https://other.example"}
+    assert browser.get("/assets/site", params=missing).status_code == 404
+
+
+def test_newest_scan_describes_a_site(browser, two_programs, db):
+    acme = db.program("acme")["id"]
+    scan = db.create_scan(acme)
+    db.add_item(scan, "site", "https://api.acme.example", {"status": 503, "tech": ["newer"]})
+    [site] = web.data.sites(db, acme)
+    assert (site["status"], site["tech"], site["scan_id"]) == (503, ["newer"], scan)
+    assert site["pages"] == 2 and site["findings"] == 2
+
+
+def test_scan_history_and_starting_from_it(browser, two_programs, db, started):
+    page = browser.get("/scans").text
+    assert "1 min 5 s" in page
+    assert "acme low bug" in browser.get("/scans/1").text
+    assert browser.get("/scans/99").status_code == 404
+    data = {"form_key": browser.key, "program_id": db.program("other")["id"], "deep": "true"}
+    assert browser.post("/scans", data=data).status_code == 200
+    assert db.scan(started[0])["deep"] == 1
+
+
+def test_reports_list_hides_dismissed_findings(browser, two_programs, db):
+    for finding in two_programs:
+        browser.get(f"/findings/{finding}/report")
+    db.mark_reviewed(two_programs[0])
+    db.update_finding(two_programs[1], status="dismissed")
+    page = browser.get("/reports").text
+    assert page.count("/report.md") == 1 and "acme low bug" not in page
+    assert '<b class="num">1</b> report is ready' in browser.get("/").text
+
+
+def test_finding_page_explains_the_problem(browser, two_programs):
+    page = browser.get(f"/findings/{two_programs[0]}").text
+    assert "CWE-942" in page and "curl -i" in page and "acme low bug" in page
+
+
 def test_map_page(browser, db):
     save(browser)
     where = f"/programs/{db.program('acme')['id']}/map"
@@ -149,3 +267,4 @@ def test_map_page(browser, db):
     db.add_item(scan_id, "site", "https://a", {"title": "<script>alert(1)", "status": 200})
     page = browser.get(where).text
     assert "https://a/&lt;b&gt;" in page and "<script>alert" not in page
+    assert f'href="{where}"' in browser.get(f"/assets?program={db.program('acme')['id']}").text

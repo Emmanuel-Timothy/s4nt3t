@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Findings{% endblock %}
+{% block main %}
+<h1>Findings</h1>
+{% if every %}
+<form class="filters" method="get" action="/findings">
+  {% if current %}<input type="hidden" name="program" value="{{ current }}">{% endif %}
+  <label>Search <input type="search" name="q" value="{{ q }}" placeholder="Title, address or scanner"></label>
+  <label>Severity <select name="severity"><option value="">Any</option>{% for s in SEVERITIES %}<option value="{{ s }}" {% if s == severity %}selected{% endif %}>{{ s | capitalize }}</option>{% endfor %}</select></label>
+  <label>Status <select name="status"><option value="">Open</option>{% for s, label in STATUS_NAMES.items() %}<option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ label }}</option>{% endfor %}<option value="all" {% if status == "all" %}selected{% endif %}>All</option></select></label>
+  <button class="quiet">Filter</button>
+  {% if q or severity or status %}<a href="{{ menu_link('findings', current) }}">Clear</a>{% endif %}
+</form>
+{% if rows %}
+<form method="post" action="/findings" id="picker">{{ parts.key() }}
+  <input type="hidden" name="program" value="{{ current or '' }}"><input type="hidden" name="q" value="{{ q }}">
+  <input type="hidden" name="severity" value="{{ severity }}"><input type="hidden" name="status" value="{{ status }}">
+  <div class="bulk">
+    <p><b class="num">{{ rows | length }}</b> shown<span id="picked" aria-live="polite"></span></p>
+    {% if status != "dismissed" %}<button class="quiet" name="action" value="dismiss">Dismiss selected</button>{% endif %}
+    {% if status in ("dismissed", "all") %}<button class="quiet" name="action" value="reopen">Reopen selected</button>{% endif %}
+  </div>
+  {{ parts.findings_table(rows, pick=true, program=not current) }}
+</form>
+{% else %}<p>No finding matches these filters.</p>{% endif %}
+{% else %}<h2>No findings yet</h2><p>Bugs that a scan finds are listed here. <a href="{{ menu_link('scans', current) }}">Start a scan</a></p>{% endif %}
+{% endblock %}

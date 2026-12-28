@@ -23,6 +23,8 @@ s4nt3t dashboard
 
 It opens on your own computer only, at an address that holds a private token.
 
+The menu has an overview, your assets (every site the scans reached), scans, findings and reports. The box above it switches between one program and all of them.
+
 ## Use the terminal
 
 ```sh
