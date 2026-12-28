@@ -41,6 +41,23 @@ TEXT = {
         "phishing.",
         "Redirect only to paths on this site, or to a fixed list of addresses.",
     ),
+    "graphql-introspection": (
+        "CWE-200: Exposure of sensitive information",
+        "Anyone can read the full list of queries, changes and types this API supports. This "
+        "helps an attacker plan, but I have not shown private data being read.",
+        "Turn off introspection in production, or limit it to signed-in staff.",
+    ),
+    "leaked-key": (
+        "CWE-798: Use of hard-coded credentials",
+        "A key is readable in a public file. I did not use it, so what it allows is not shown.",
+        "Replace the key, remove it from public files, and keep it on the server.",
+    ),
+    "known-vulnerability": (
+        "CWE-1395: Dependency on a vulnerable component",
+        "The library version has published vulnerabilities. I have not shown that this site can "
+        "be attacked through them.",
+        "Update the library to a version without published vulnerabilities.",
+    ),
     "reflected-input": (
         "CWE-79: Cross-site scripting (possible)",
         "HTML from the address is placed in the page as real markup. I used a harmless made-up "
@@ -82,7 +99,9 @@ def _steps(finding: dict) -> str:
 
 def write(finding: dict) -> str:
     unsure = "The cause is not confirmed yet. Check it by hand before you submit this."
-    weakness, impact, fix = TEXT.get(finding["kind"], ("To be decided", unsure, "To be decided."))
+    weakness, impact, fix = TEXT.get(
+        finding["kind"].split(":")[0], ("To be decided", unsure, "To be decided.")
+    )
     parts = [f"# {_plain(finding['title'])} on {urlsplit(finding['url']).netloc}"]
     if finding["status"] != "confirmed":
         parts.append("> **Not confirmed.** Check this finding by hand before you submit it.")

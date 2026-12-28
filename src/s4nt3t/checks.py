@@ -186,7 +186,7 @@ CHECKS: dict[str, Callable] = {
     "cors": cors,
     "open-redirect": open_redirect,
     "reflected-input": reflected_input,
-}
+}  # discover.py adds "graphql-introspection"
 SITE_FILES = {"exposed-git": "/.git/HEAD", "exposed-env": "/.env"}
 
 
@@ -223,6 +223,7 @@ def look(
     pages: list[str],
     keep_going: Callable[[], None],
     limit: int = 300,
+    skip: Callable[[str], bool] = lambda _url: False,
 ):
     """Try every check on what the crawl found. Yields hits."""
     for site in sites:
@@ -233,7 +234,7 @@ def look(
                 yield hit
     addresses: dict[str, None] = {}
     params: dict[tuple[str, str], tuple[str, str]] = {}
-    for page in [*sites, *pages]:
+    for page in [*sites, *(p for p in pages if not skip(p))]:
         parts = urlsplit(page)
         address = urlunsplit((parts.scheme, parts.netloc, parts.path or "/", "", ""))
         for each in (address, *_folders(address)):

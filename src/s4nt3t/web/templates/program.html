@@ -17,6 +17,7 @@
 <section id="scan" class="scan" {% if active %}data-live="/programs/{{ program.id }}/live"{% endif %} aria-label="Scan">
   {% if scan %}
   {{ parts.scan_progress(program, state, blocked) }}
+  <p class="more"><a href="/programs/{{ program.id }}/map">See what the scan mapped</a></p>
   {% else %}
   <h2>Not scanned yet</h2>
   <p>A scan sends at most {{ "%g" | format(program.rate) }} requests per second and only reads pages.</p>

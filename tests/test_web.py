@@ -239,3 +239,16 @@ def test_reports_list_hides_dismissed_findings(browser, two_programs, db):
 def test_finding_page_explains_the_problem(browser, two_programs):
     page = browser.get(f"/findings/{two_programs[0]}").text
     assert "CWE-942" in page and "curl -i" in page and "acme low bug" in page
+
+
+def test_map_page(browser, db):
+    save(browser)
+    where = f"/programs/{db.program('acme')['id']}/map"
+    assert "Scans are locked" in browser.get(where).text
+    scan_id = db.create_scan(db.program("acme")["id"])
+    data = {"method": "?", "url": "https://a/<b>", "source": "JavaScript", "note": "", "status": 0}
+    db.add_item(scan_id, "endpoint", "? x", data)
+    db.add_item(scan_id, "site", "https://a", {"title": "<script>alert(1)", "status": 200})
+    page = browser.get(where).text
+    assert "https://a/&lt;b&gt;" in page and "<script>alert" not in page
+    assert f'href="{where}"' in browser.get(f"/assets?program={db.program('acme')['id']}").text

@@ -5,6 +5,7 @@
 <h1>Assets</h1>
 <p>Every site your scans have reached, with the newest details for each.</p>
 {% if total %}
+{% if current %}<p><a href="/programs/{{ current }}/map">See libraries and hidden addresses from the newest scan</a></p>{% endif %}
 <form class="filters" method="get" action="/assets">
   {% if current %}<input type="hidden" name="program" value="{{ current }}">{% endif %}
   <label>Search <input type="search" name="q" value="{{ q }}" placeholder="Address, title or technology"></label>
