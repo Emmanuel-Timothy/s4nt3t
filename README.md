@@ -36,6 +36,21 @@ s4nt3t finding 3            # evidence for one finding
 s4nt3t report 3 --edit      # then --reviewed, then --export report.md
 ```
 
+## Solve CTF puzzles
+
+```sh
+s4nt3t ctf solve challenge.zip --flag 'picoCTF{...}'
+s4nt3t ctf solve --text 'c3ludHtlMGdfNGFxX282NH0='
+```
+
+It undoes encodings, simple ciphers and nested files, one layer after another, and stops when it finds text in the event's flag format. The dashboard has the same solver on its CTF page.
+
+- `--key WORD` adds a key or password the challenge hints at.
+- `--all` keeps looking after the first flag, in case it's a decoy.
+- `--save FOLDER` saves the files it found inside.
+
+It works on common encodings (base64, hex, Morse and others), ROT, Atbash, affine, Vigenère, rail fence and XOR ciphers, zip, tar, gzip, bzip2 and xz files, PDFs, and data hidden in pictures and WAV sound. It never runs anything from a challenge. It can't open 7z, RAR or AES-locked zip files.
+
 ## Try it on a practice app
 
 [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) is vulnerable on purpose.
@@ -66,6 +81,8 @@ All scanner web traffic goes through one local gateway, which reads each full re
 - If the gateway stops, the scan stops.
 
 Three things don't pass through it: subfinder's lookups, which ask public data sources, ordinary DNS lookups, and library lookups, which send only a library's name and version to npm's public advisory service. A GET request can still change something on a badly built site, so exclude paths such as `/logout` or `/delete`.
+
+The CTF solver sends nothing over the network.
 
 Data is kept in `~/.s4nt3t`. Set `S4NT3T_HOME` to move it.
 

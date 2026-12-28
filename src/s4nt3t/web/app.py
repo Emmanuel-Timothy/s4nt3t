@@ -26,6 +26,7 @@ from .. import programs, reports, tools
 from ..db import SEVERITIES, Database, ScanBusy, home
 from ..pipeline import STEPS
 from ..scope import ScopeError
+from . import ctf
 from . import views as data
 
 HERE = Path(__file__).parent
@@ -531,6 +532,7 @@ def create_app(token: str) -> FastAPI:
         disposition = {"Content-Disposition": f'attachment; filename="{name}"'}
         return PlainTextResponse(body, headers=disposition, media_type="text/markdown")
 
+    ctf.add_routes(app, open_db, show, Safe)
     return app
 
 

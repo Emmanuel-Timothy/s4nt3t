@@ -9,7 +9,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-{% if programs %}
+{% if programs or section %}
 <nav aria-label="Main">
   <a class="brand" href="/">S4nt3t</a>
   {% set here = section or "overview" %}

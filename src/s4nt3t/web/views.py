@@ -14,6 +14,7 @@ MENU = [
     ("scans", "Scans", "/scans"),
     ("findings", "Findings", "/findings"),
     ("reports", "Reports", "/reports"),
+    ("ctf", "CTF solver", "/ctf"),
 ]
 
 

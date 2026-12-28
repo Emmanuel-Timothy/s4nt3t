@@ -2,7 +2,7 @@
 {% block title %}{{ "Edit " ~ program.name if program.id else "Add a program" }}{% endblock %}
 {% block main %}
 <h1>{{ "Edit " ~ program.name if program.id else "Add a program" }}</h1>
-<p>Copy the scope from the program's page. S4nt3t blocks everything you don't list.</p>
+<p>Copy the scope from the program's page. S4nt3t blocks everything you don't list.{% if not programs %} Here for a CTF? Use the <a href="/ctf">CTF solver</a>.{% endif %}</p>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="/programs/save" class="stack">
   <input type="hidden" name="form_key" value="{{ form_key }}">

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}CTF solver{% endblock %}
+{% macro how(steps) %}<span class="sub">{% if steps %}{{ steps | join(" → ") }}{% else %}It was in plain sight{% endif %}</span>{% endmacro %}
+{% block main %}
+<h1>CTF solver</h1>
+<p>Add a challenge file or paste its text. S4nt3t undoes encodings, simple ciphers and nested files until it finds the flag. Everything stays on this computer, and nothing inside a challenge is run.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+{% if result %}
+<section aria-label="Result" class="result">
+  {% if result.flags %}
+  <h2>{{ "Flag found" if result.flags | length == 1 else "Flags found" }}</h2>
+  {% for f in result.flags %}<div class="flag"><code>{{ f.text }}</code>{{ how(f.steps) }}</div>{% endfor %}
+  {% else %}
+  <h2>No flag found</h2>
+  <p>{% if form.flag_format %}Check the flag format, or add{% else %}Add the flag format and{% endif %} any key or password the challenge hints at.</p>
+  {% endif %}
+  {% if result.possible %}
+  <h2>Possible flags</h2>
+  <p>These are shaped like a flag, but check them before you submit one.</p>
+  {% for f in result.possible %}<div class="flag"><code>{{ f.text }}</code>{{ how(f.steps) }}</div>{% endfor %}
+  {% endif %}
+  {% if result.leads %}
+  <h2>Readable text</h2>
+  {% for f in result.leads %}{{ how(f.steps) }}<pre tabindex="0">{{ f.text }}</pre>{% endfor %}
+  {% endif %}
+  {% if result.files %}
+  <h2>Files inside <span class="count">{{ result.files | length }}</span></h2>
+  <div class="scroll"><table class="list">
+    <thead><tr><th>File</th><th>Type</th><th>Bytes</th></tr></thead>
+    <tbody>{% for f in result.files[:100] %}<tr><td>{{ f.name }}{{ how(f.steps) }}</td><td>{{ f.kind }}</td><td class="num">{{ "{:,}".format(f.size) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="help">To save these files, run: s4nt3t ctf solve FILE --save FOLDER</p>
+  {% endif %}
+  {% for n in result.notes %}<p class="help">{{ n }}</p>{% endfor %}
+  <p class="help">{{ "{:,}".format(result.tried) }} results checked in {{ result.seconds }} seconds{% if filename %} for {{ filename }}{% endif %}.</p>
+</section>
+<h2>Solve another</h2>
+{% endif %}
+
+<form method="post" action="{{ menu_link('ctf', current) }}" enctype="multipart/form-data" class="stack" id="ctf">
+  <input type="hidden" name="form_key" value="{{ form_key }}">
+  <label for="file">Challenge file</label>
+  <input id="file" name="file" type="file">
+  <label for="text">Or its text</label>
+  <textarea id="text" name="text" rows="6" spellcheck="false" aria-describedby="text-help">{{ form.text }}</textarea>
+  <p class="help" id="text-help">If you add both, only the file is used.</p>
+  <label for="flag_format">Flag format</label>
+  <input id="flag_format" name="flag_format" value="{{ form.flag_format }}" autocomplete="off" spellcheck="false" aria-describedby="format-help">
+  <p class="help" id="format-help">Such as picoCTF{...}, or a regular expression. Knowing it finds more flags with fewer mistakes.</p>
+  <label for="keys">Keys or passwords</label>
+  <textarea id="keys" name="keys" rows="2" spellcheck="false" aria-describedby="keys-help">{{ form["keys"] }}</textarea>
+  <p class="help" id="keys-help">One per line, if the challenge hints at any.</p>
+  <label class="tick"><input type="checkbox" name="keep_going" value="true" {% if form.keep_going %}checked{% endif %}> Keep looking after the first flag, in case it's a decoy</label>
+  <button data-busy="Solving…">Find the flag</button>
+</form>
+{% endblock %}

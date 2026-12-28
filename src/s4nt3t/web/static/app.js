@@ -44,6 +44,16 @@ if (scan && scan.dataset.live) {
   refresh();
 }
 
+for (const button of document.querySelectorAll("button[data-busy]")) {
+  const label = button.textContent;
+  button.form.addEventListener("submit", () => {
+    button.textContent = button.dataset.busy;
+    button.disabled = true;
+  });
+  // Going back in the browser can show the page as it was left.
+  addEventListener("pageshow", () => { button.textContent = label; button.disabled = false; });
+}
+
 const report = document.getElementById("report");
 if (report && report.dataset.reviewed === "1") {
   document.getElementById("body").addEventListener("input", () => {

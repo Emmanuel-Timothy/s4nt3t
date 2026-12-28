@@ -54,3 +54,25 @@ def test_findings_and_reports(run, db, make_program, tmp_path):
     run("finding", number, "--dismiss")
     assert "No findings" in run("findings", "acme")
     assert "No scan is running" in run("stop", "acme")
+
+
+def test_ctf_solve(run, tmp_path):
+    import base64
+    import json
+    import zipfile
+
+    puzzle = tmp_path / "puzzle.zip"
+    with zipfile.ZipFile(puzzle, "w") as archive:
+        archive.writestr("../../x\x1b[2J.txt", base64.b64encode(b"flag{from_a_file}"))
+    out = run("ctf", "solve", str(puzzle))
+    assert "flag{from_a_file}" in out and "Base64" in out and "\x1b" not in out
+    folder = tmp_path / "found"
+    run("ctf", "solve", str(puzzle), "--save", str(folder))
+    assert [p.parent for p in tmp_path.rglob("*.txt")] == [folder]
+    found = json.loads(run("ctf", "solve", "--text", "ZmxhZ3toaX0=", "--json"))
+    assert found["flags"] == [{"text": "flag{hi}", "steps": ["Base64"]}]
+    assert "No flag found" in run("ctf", "solve", "--text", "nothing here", code=1)
+    assert "ACME{x1}" in run("ctf", "solve", "--text", "flag{no} ACME{x1}", "--flag", "ACME{...}")
+    assert "flag format" in run("ctf", "solve", "--text", "x", "--flag", "a[", code=1)
+    assert "no file" in run("ctf", "solve", str(tmp_path / "missing"), code=1)
+    assert "FILE or --text" in run("ctf", "solve", code=1)

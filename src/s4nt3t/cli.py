@@ -13,6 +13,8 @@ import time
 from pathlib import Path
 
 from . import __version__, programs, reports, tools
+from .ctf import CtfError
+from .ctf.cli import add_commands as add_ctf_commands
 from .db import STATUSES, Database, ScanBusy
 from .pipeline import STEPS, Scan
 from .scope import ScopeError
@@ -331,6 +333,8 @@ def parser() -> argparse.ArgumentParser:
     rep.add_argument("--force", action="store_true", help="replace the file if it exists")
     rep.set_defaults(run=report)
 
+    add_ctf_commands(commands)
+
     dash = commands.add_parser("dashboard", help="open the dashboard in your browser")
     dash.add_argument("--port", type=int, default=8737)
     dash.add_argument("--no-browser", action="store_true")
@@ -345,7 +349,14 @@ def main() -> None:
     db = Database()
     try:
         args.run(db, args)
-    except (Problem, ScopeError, ScanBusy, tools.ToolError, reports.ReportError) as exc:
+    except (
+        Problem,
+        ScopeError,
+        ScanBusy,
+        CtfError,
+        tools.ToolError,
+        reports.ReportError,
+    ) as exc:
         print(exc, file=sys.stderr)
         raise SystemExit(1) from None
     finally:
