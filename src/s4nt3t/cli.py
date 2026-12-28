@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import __version__, programs, reports, tools
+from . import __version__, accounts, programs, reports, tools, vault
 from .db import STATUSES, Database, ScanBusy
 from .pipeline import STEPS, Scan
 from .scope import ScopeError
@@ -91,6 +91,46 @@ def program_remove(db: Database, args: argparse.Namespace) -> None:
         raise Problem("Nothing was deleted. Add --yes to confirm.")
     db.remove_program(program["id"])
     print(f"Deleted {args.name}.")
+
+
+def account_add(db: Database, args: argparse.Namespace) -> None:
+    program = _program(db, args.program)
+    values = accounts.build(args.label, args.header, args.check_url, args.check_contains)
+    secret = vault.seal(
+        {
+            "headers": values["headers"],
+            "check_url": values["check_url"],
+            "check_contains": values["check_contains"],
+        }
+    )
+    db.add_account(program["id"], values["label"], secret)
+    print(f"Saved account '{values['label']}' for {program['name']}. The session is encrypted.")
+    if len(db.accounts(program["id"])) < 2:
+        print("Add a second account, then scan to run the access-control test.")
+
+
+def account_list(db: Database, args: argparse.Namespace) -> None:
+    program = _program(db, args.program)
+    rows = db.accounts(program["id"])
+    if not rows:
+        print("No test accounts yet. Add one: s4nt3t account add PROGRAM --label A --header ...")
+    for row in rows:
+        try:
+            data = vault.unseal(row["secret"])
+        except vault.VaultError as exc:
+            print(f"{row['label']}: {exc}")
+            continue
+        names = ", ".join(data["headers"]) or "no headers"
+        check = f"   checks {_printable(data['check_url'])}" if data.get("check_url") else ""
+        print(f"{row['label']}: {names}{check}")
+
+
+def account_remove(db: Database, args: argparse.Namespace) -> None:
+    program = _program(db, args.program)
+    if db.remove_account(program["id"], args.label):
+        print(f"Removed account '{args.label}' from {program['name']}.")
+    else:
+        raise Problem(f"There is no account '{args.label}' on {program['name']}.")
 
 
 def scan(db: Database, args: argparse.Namespace) -> None:
@@ -271,6 +311,29 @@ def parser() -> argparse.ArgumentParser:
     remove.add_argument("name")
     remove.add_argument("--yes", action="store_true")
     remove.set_defaults(run=program_remove)
+
+    account = commands.add_parser("account", help="test accounts for access-control testing")
+    acts = account.add_subparsers(dest="action", required=True, metavar="ACTION")
+    aadd = acts.add_parser("add", help="save a signed-in session for a test account you own")
+    aadd.add_argument("program")
+    aadd.add_argument("--label", required=True, help="a short name, such as A or B")
+    aadd.add_argument(
+        "--header",
+        action="append",
+        default=[],
+        metavar="'NAME: VALUE'",
+        help="a session header, such as 'Cookie: ...' or 'Authorization: ...'",
+    )
+    aadd.add_argument("--check-url", default="", help="an address that shows you are signed in")
+    aadd.add_argument("--check-contains", default="", help="text shown only to this account")
+    aadd.set_defaults(run=account_add)
+    alist = acts.add_parser("list", help="show a program's test accounts")
+    alist.add_argument("program")
+    alist.set_defaults(run=account_list)
+    arem = acts.add_parser("remove", help="delete a test account")
+    arem.add_argument("program")
+    arem.add_argument("--label", required=True)
+    arem.set_defaults(run=account_remove)
 
     scan_parser = commands.add_parser("scan", help="scan a program")
     scan_parser.add_argument("program")

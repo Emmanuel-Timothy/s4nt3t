@@ -11,6 +11,7 @@ license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
   "mitmproxy>=12.3,<13",
+  "cryptography>=43",
   "httpx>=0.28,<1",
   "fastapi>=0.115",
   "uvicorn>=0.30",

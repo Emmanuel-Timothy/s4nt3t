@@ -47,7 +47,22 @@ TEXT = {
         "tag and did not run any script, so script execution is likely but not shown.",
         "Escape this value for the place it appears in, and add a Content-Security-Policy.",
     ),
+    "broken-access": (
+        "CWE-639: Authorization bypass through user-controlled key",
+        "A second signed-in account received the same page as the account that owns it, while a "
+        "signed-out request did not. One user can read another user's data. I compared only my "
+        "own two test accounts and did not read anyone else's data.",
+        "On the server, check that the signed-in user is allowed to read the record every time, "
+        "not only that they are signed in. A hard-to-guess address is not access control.",
+    ),
 }
+
+
+def _accounts(param: str) -> tuple[str, str]:
+    """Pull the owner and reader labels out of a broken-access finding's key."""
+    owner, _, rest = param.partition("->")
+    reader = rest.split(":", 1)[0]
+    return owner.strip() or "A", reader.strip() or "B"
 
 
 class ReportError(RuntimeError):
@@ -67,6 +82,15 @@ def _plain(text: str) -> str:
 
 
 def _steps(finding: dict) -> str:
+    if finding["kind"] == "broken-access":
+        owner, reader = _accounts(finding["param"])
+        return (
+            f"1. Sign in as your test account {reader}.\n"
+            f"2. Request this address, which belongs to account {owner}:\n\n"
+            f"{fence(finding['url'])}\n\n"
+            f"3. Confirm that account {reader} receives account {owner}'s data, and that a "
+            "signed-out request to the same address does not."
+        )
     extra = ""
     if finding["kind"] == "cors" and finding["evidence"]:
         origin = re.search(r"(?mi)^origin: (\S+)$", finding["evidence"][0]["request"])

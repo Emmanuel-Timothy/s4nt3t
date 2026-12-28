@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .. import programs, reports, tools
+from .. import accounts, programs, reports, tools, vault
 from ..db import Database, ScanBusy, home
 from ..pipeline import STEPS
 from ..scope import ScopeError
@@ -222,6 +222,22 @@ def create_app(token: str) -> FastAPI:
             state["active"] = scan["status"] in ("queued", "running")
         return state
 
+    def test_accounts(db: Database, program_id: int) -> list[dict]:
+        shown = []
+        for row in db.accounts(program_id):
+            try:
+                data = vault.unseal(row["secret"])
+            except vault.VaultError:
+                data = {"headers": {}, "check_url": ""}
+            shown.append(
+                {
+                    "label": row["label"],
+                    "headers": list(data.get("headers", {})),
+                    "check_url": data.get("check_url", ""),
+                }
+            )
+        return shown
+
     @app.get("/programs/{program_id}")
     def program_page(request: Request, db: Db, program_id: int):
         program = get_program(db, program_id)
@@ -240,7 +256,41 @@ def create_app(token: str) -> FastAPI:
             groups=groups,
             blocked=blocked,
             ready=ready,
+            accounts=test_accounts(db, program_id),
         )
+
+    @app.post("/programs/{program_id}/accounts", dependencies=Safe)
+    def add_account(
+        db: Db,
+        program_id: int,
+        label: Annotated[str, Form()] = "",
+        headers: Annotated[str, Form()] = "",
+        check_url: Annotated[str, Form()] = "",
+        check_contains: Annotated[str, Form()] = "",
+    ):
+        get_program(db, program_id)
+        try:
+            values = accounts.build(label, headers.splitlines(), check_url, check_contains)
+        except ScopeError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        db.add_account(
+            program_id,
+            values["label"],
+            vault.seal(
+                {
+                    "headers": values["headers"],
+                    "check_url": values["check_url"],
+                    "check_contains": values["check_contains"],
+                }
+            ),
+        )
+        return RedirectResponse(f"/programs/{program_id}", 303)
+
+    @app.post("/programs/{program_id}/accounts/remove", dependencies=Safe)
+    def remove_account(db: Db, program_id: int, label: Annotated[str, Form()]):
+        get_program(db, program_id)
+        db.remove_account(program_id, label)
+        return RedirectResponse(f"/programs/{program_id}", 303)
 
     @app.get("/programs/{program_id}/live")
     def live(db: Db, program_id: int):

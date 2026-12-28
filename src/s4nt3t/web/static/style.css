@@ -130,3 +130,11 @@ th { font-weight: 600; color: var(--soft); }
   nav ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
   .top { flex-direction: column; gap: 0.25rem; }
 }
+
+.accounts { margin-top: 2rem; }
+.accounts .account { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-top: 1px solid var(--line); }
+.accounts details { margin-top: 1rem; }
+.accounts summary { color: var(--act); cursor: pointer; }
+.account-form { display: flex; flex-direction: column; gap: 0.25rem; max-width: 34rem; margin-top: 0.75rem; }
+.account-form label { display: flex; flex-direction: column; margin-top: 0.75rem; }
+.account-form button { align-self: start; margin-top: 1rem; }

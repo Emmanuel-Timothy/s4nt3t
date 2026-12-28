@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS findings (
   source TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', check_note TEXT NOT NULL DEFAULT '',
   evidence TEXT NOT NULL DEFAULT '[]', first_seen REAL NOT NULL, last_seen REAL NOT NULL,
   last_scan INTEGER, UNIQUE(program_id, key));
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY, program_id INTEGER NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+  label TEXT NOT NULL, secret BLOB NOT NULL, created REAL NOT NULL,
+  UNIQUE(program_id, label));
 CREATE TABLE IF NOT EXISTS reports (
   id INTEGER PRIMARY KEY,
   finding_id INTEGER UNIQUE NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
@@ -296,6 +300,26 @@ class Database:
 
     def update_finding(self, finding_id: int, **values: Any) -> None:
         self._update("findings", finding_id, values)
+
+    # Test accounts
+
+    def add_account(self, program_id: int, label: str, secret: bytes) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO accounts (program_id, label, secret, created) VALUES (?,?,?,?)"
+            " ON CONFLICT(program_id, label) DO UPDATE SET secret=excluded.secret,"
+            " created=excluded.created RETURNING id",
+            (program_id, label, secret, time.time()),
+        )
+        return int(cur.fetchone()["id"])
+
+    def accounts(self, program_id: int) -> list[dict[str, Any]]:
+        return self._all("SELECT * FROM accounts WHERE program_id=? ORDER BY label", program_id)
+
+    def remove_account(self, program_id: int, label: str) -> bool:
+        cur = self.conn.execute(
+            "DELETE FROM accounts WHERE program_id=? AND label=?", (program_id, label)
+        )
+        return cur.rowcount > 0
 
     # Reports
 
