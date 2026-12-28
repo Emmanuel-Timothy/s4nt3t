@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from test_web import TOKEN, browser, started  # noqa: F401 - fixtures
+from test_web import TOKEN, browser, save, started  # noqa: F401 - fixtures
 
 from s4nt3t.web import app as web
 
@@ -36,3 +36,19 @@ def test_ctf_page_explains_problems(browser, monkeypatch):  # noqa: F811
     monkeypatch.setattr(web.ctf, "LARGEST_UPLOAD", 10)
     page = solve(browser, files={"file": ("a", b"x" * 11)})
     assert page.status_code == 413
+
+
+def test_ctf_page_is_in_the_menu_and_keeps_the_chosen_program(browser, db):  # noqa: F811
+    page = browser.get("/ctf").text  # the menu shows here even before there is a program
+    assert '<a href="/ctf" aria-current="page">CTF solver</a>' in page
+    save(browser)
+    number = db.program("acme")["id"]
+    assert f'href="/ctf?program={number}"' in browser.get(f"/programs/{number}").text
+    data = {"form_key": browser.key, "text": "ZmxhZ3toZWxsb30="}
+    for page in (
+        browser.get(f"/ctf?program={number}").text,
+        browser.post(f"/ctf?program={number}", data=data).text,
+    ):
+        assert f'href="/findings?program={number}"' in page
+        assert f'action="/ctf?program={number}"' in page
+    assert browser.get("/ctf?program=99").status_code == 200

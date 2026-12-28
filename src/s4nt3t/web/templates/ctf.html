@@ -26,7 +26,7 @@
   {% endif %}
   {% if result.files %}
   <h2>Files inside <span class="count">{{ result.files | length }}</span></h2>
-  <div class="scroll"><table>
+  <div class="scroll"><table class="list">
     <thead><tr><th>File</th><th>Type</th><th>Bytes</th></tr></thead>
     <tbody>{% for f in result.files[:100] %}<tr><td>{{ f.name }}{{ how(f.steps) }}</td><td>{{ f.kind }}</td><td class="num">{{ "{:,}".format(f.size) }}</td></tr>{% endfor %}</tbody>
   </table></div>
@@ -38,7 +38,7 @@
 <h2>Solve another</h2>
 {% endif %}
 
-<form method="post" action="/ctf" enctype="multipart/form-data" class="stack" id="ctf">
+<form method="post" action="{{ menu_link('ctf', current) }}" enctype="multipart/form-data" class="stack" id="ctf">
   <input type="hidden" name="form_key" value="{{ form_key }}">
   <label for="file">Challenge file</label>
   <input id="file" name="file" type="file">

@@ -1,0 +1,64 @@
+{# Pieces that several pages share. Import them "with context" so they can see the form key. #}
+{% macro severity(name) %}<span class="sev"><i class="dot sev-{{ name }}"></i>{{ name }}</span>{% endmacro %}
+
+{% macro key() %}<input type="hidden" name="form_key" value="{{ form_key }}">{% endmacro %}
+
+{% macro strip(bar) %}
+<svg class="strip" aria-hidden="true">{% for b in bar %}<rect class="sev-{{ b.name }}" x="{{ b.x }}%" width="{{ b.width }}%" height="100%"><title>{{ b.name | capitalize }}: {{ b.count }}</title></rect>{% endfor %}</svg>
+{% endmacro %}
+
+{% macro severities(bar, current) %}
+<div class="mix">
+  {{ strip(bar) }}
+  <ul>{% for b in bar %}<li><a href="{{ menu_link('findings', current) }}{{ '&' if current else '?' }}severity={{ b.name }}"><i class="dot sev-{{ b.name }}"></i><b class="num">{{ b.count }}</b> {{ b.name }}</a></li>{% endfor %}</ul>
+</div>
+{% endmacro %}
+
+{% macro findings_table(rows, pick=false, program=false) %}
+<div class="scroll"><table class="list">
+  <thead><tr>
+    {% if pick %}<th class="pick"><input type="checkbox" id="pick-all" aria-label="Select every finding shown"></th>{% endif %}
+    <th>Severity</th><th>Finding</th>{% if program %}<th>Program</th>{% endif %}<th>Status</th><th>Last seen</th></tr></thead>
+  <tbody>
+  {% for f in rows %}
+  <tr>
+    {% if pick %}<td class="pick"><input type="checkbox" name="chosen_ids" value="{{ f.id }}" aria-label="Select {{ f.title }}"></td>{% endif %}
+    <td>{{ severity(f.severity) }}</td>
+    <td class="wide"><a href="/findings/{{ f.id }}">{{ f.title }}</a><span class="sub">{{ f.url }}</span></td>
+    {% if program %}<td>{{ names[f.program_id] }}</td>{% endif %}
+    <td><span class="state {{ f.status }}">{{ STATUS_NAMES[f.status] }}</span></td>
+    <td class="when">{{ f.last_seen | when }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+
+{% macro scan_state(scan) %}<span class="state scan-{{ scan.status }}">{{ "Starting" if scan.status == "queued" else scan.status | capitalize }}</span>{% endmacro %}
+
+{# What one scan is doing or did. The script in app.js keeps it up to date while it runs. #}
+{% macro scan_progress(program, state, blocked) %}
+{% set scan = state.scan %}
+<div class="scan-head">
+  <h2 id="scan-status">Scan {{ "starting" if scan.status == "queued" else scan.status }}</h2>
+  <p>Started {{ scan.started | when }}{% if duration(scan) %}, took {{ duration(scan) }}{% endif %}{% if scan.deep %}, deep{% endif %}</p>
+</div>
+<ol class="steps">
+  {% for key, label in STEPS.items() %}
+  <li data-step="{{ key }}" class="{{ 'done' if key in scan.done else 'now' if scan.step == key and state.active else '' }}">{{ label }}</li>
+  {% endfor %}
+</ol>
+<figure class="gate">
+  <div id="gate" class="ticks" aria-hidden="true">{% for ok in state.gate %}<i{% if not ok %} class="stopped"{% endif %}></i>{% endfor %}</div>
+  <figcaption><b id="sent">{{ state.sent }}</b> requests let through, <b id="blocked">{{ state.blocked }}</b> stopped at the gateway</figcaption>
+</figure>
+{% if scan.error %}<p class="error">{{ scan.error }}</p>{% endif %}
+{% for n in scan.notes %}<p class="help">{{ n }}</p>{% endfor %}
+{% if blocked %}
+<details><summary>Why requests were stopped</summary>
+  <ul class="reasons">{% for b in blocked %}<li><span class="num">{{ b.count }}</span> {{ b.reason }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endmacro %}
+
+{% macro stop_button(program) %}<form method="post" action="/programs/{{ program.id }}/stop">{{ key() }}<button class="quiet">Stop scan</button></form>{% endmacro %}

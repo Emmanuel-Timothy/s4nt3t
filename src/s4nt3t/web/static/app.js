@@ -64,3 +64,33 @@ if (report && report.dataset.reviewed === "1") {
     state.className = "state manual";
   }, { once: true });
 }
+
+// Lists with a scan in progress catch up on their own, unless you are using a form on the page.
+if (document.querySelector("[data-refresh]")) {
+  setInterval(() => {
+    if (!document.activeElement.closest("form")) location.reload();
+  }, 5000);
+}
+
+const picker = document.getElementById("picker");
+if (picker) {
+  const all = document.getElementById("pick-all");
+  const boxes = [...picker.querySelectorAll("[name=chosen_ids]")];
+  const count = () => {
+    const chosen = boxes.filter((box) => box.checked).length;
+    all.checked = chosen === boxes.length;
+    all.indeterminate = chosen > 0 && chosen < boxes.length;
+    document.getElementById("picked").textContent = chosen ? `, ${chosen} selected` : "";
+    for (const button of picker.querySelectorAll("[name=action]")) button.disabled = !chosen;
+  };
+  all.addEventListener("change", () => {
+    for (const box of boxes) box.checked = all.checked;
+    count();
+  });
+  picker.addEventListener("change", count);
+  count();
+}
+
+for (const choice of document.querySelectorAll("form.filters[method=get] select")) {
+  choice.addEventListener("change", () => choice.form.submit());
+}

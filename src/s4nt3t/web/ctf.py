@@ -40,14 +40,20 @@ def add_routes(app: FastAPI, open_db, show, safe: list) -> None:
     Db = Annotated[Database, Depends(open_db)]
     blank = {"text": "", "flag_format": "", "keys": "", "keep_going": False}
 
+    def page(request: Request, db: Database, program: int | None, code: int = 200, **values):
+        # The solver doesn't use the chosen program. Keeping it means the menu doesn't lose it.
+        current = program if program is not None and db.program(program) else None
+        return show(request, db, "ctf.html", code, section="ctf", current=current, **values)
+
     @app.get("/ctf")
-    def ctf_page(request: Request, db: Db):
-        return show(request, db, "ctf.html", form=blank, result=None, error="", on_ctf=True)
+    def ctf_page(request: Request, db: Db, program: int | None = None):
+        return page(request, db, program, form=blank, result=None, error="")
 
     @app.post("/ctf", dependencies=safe)
     def ctf_solve(
         request: Request,
         db: Db,
+        program: int | None = None,
         text: Annotated[str, Form()] = "",
         flag_format: Annotated[str, Form()] = "",
         keys: Annotated[str, Form()] = "",
@@ -68,14 +74,4 @@ def add_routes(app: FastAPI, open_db, show, safe: list) -> None:
             error = result.get("error", "")
         code = 400 if error else 200
         shown = None if error else result
-        return show(
-            request,
-            db,
-            "ctf.html",
-            code,
-            form=form,
-            result=shown,
-            error=error,
-            filename=name,
-            on_ctf=True,
-        )
+        return page(request, db, program, code, form=form, result=shown, error=error, filename=name)
