@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Alerts{% endblock %}
+{% block main %}
+<h1>Alerts</h1>
+<p>What each scan found that earlier scans of the same program had not.</p>
+{% if message %}<p {% if failed %}class="error" role="alert"{% else %}role="status"{% endif %}>{{ message }}</p>{% endif %}
+{% if alerts | rejectattr("seen") | list %}<form method="post" action="/alerts/seen">{{ parts.key() }}<input type="hidden" name="stay" value="true">{% if current %}<input type="hidden" name="program_id" value="{{ current }}">{% endif %}<button class="quiet">Mark all as seen</button></form>{% endif %}
+{% for scan_id, group in alerts | groupby("scan_id") | reverse %}
+<h2><a href="/programs/{{ group[0].program_id }}">{{ group[0].program }}</a> <span class="count">{{ group[0].at | when }}{% if not group[0].seen %}, not seen yet{% endif %}</span></h2>
+{{ parts.alerts_table(group) }}
+{% else %}
+<p>Nothing yet. Turn on monitoring on a program's page, and new things show up here after its second scan.</p>
+{% endfor %}
+
+<h2>Send alerts to a chat</h2>
+<p>{% if sent_to %}Alerts of monitored programs are sent to {{ sent_to }}.{% else %}Paste a Discord or Slack webhook address to get a message when a monitored program changes.{% endif %} Messages hold the program's name and the new addresses, so use a private channel.</p>
+<form method="post" action="/alerts/webhook" class="stack">{{ parts.key() }}
+  <label for="webhook">Webhook address</label>
+  <input id="webhook" name="webhook" type="password" autocomplete="off" aria-describedby="webhook-help">
+  <p class="help" id="webhook-help">{% if sent_to %}The saved address is hidden. Save an empty one to stop the messages.{% else %}It starts with https://{% endif %}</p>
+  <button>Save address</button>
+</form>
+{% if sent_to %}<form method="post" action="/alerts/test" class="actions">{{ parts.key() }}<button class="quiet">Send a test message</button></form>{% endif %}
+{% endblock %}

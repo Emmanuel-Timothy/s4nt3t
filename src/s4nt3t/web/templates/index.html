@@ -4,11 +4,12 @@
 {% block main %}
 <header class="top"><h1>Overview</h1><a class="button" href="/programs/new">Add a program</a></header>
 
-{% if manual or unreviewed %}
+{% if manual or unreviewed or unseen %}
 <h2>Waiting for you</h2>
 <ul class="todo">
   {% if manual %}<li><a href="/findings?status=manual"><b class="num">{{ manual }}</b> {{ "finding needs" if manual == 1 else "findings need" }} a check by hand</a></li>{% endif %}
   {% if unreviewed %}<li><a href="/reports"><b class="num">{{ unreviewed }}</b> {{ "report is" if unreviewed == 1 else "reports are" }} ready to review</a></li>{% endif %}
+  {% if unseen %}<li><a href="/alerts"><b class="num">{{ unseen }}</b> {{ "change" if unseen == 1 else "changes" }} found since earlier scans</a></li>{% endif %}
 </ul>
 {% endif %}
 

@@ -1,4 +1,5 @@
 import json
+import secrets
 import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,6 +33,7 @@ class Target(ThreadingHTTPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
         self.seen = []
+        self.files = {}
         self.port = self.server_address[1]
         self.base = f"http://127.0.0.1:{self.port}"
 
@@ -57,6 +59,9 @@ class Handler(BaseHTTPRequestHandler):
         self.server.seen.append((self.command, self.path, dict(self.headers)))
         parts = urlsplit(self.path)
         query = {k: v[0] for k, v in parse_qs(parts.query, keep_blank_values=True).items()}
+        if parts.path in self.server.files:
+            body = self.server.files[parts.path] or secrets.token_hex(8)
+            return self.reply(body=body, kind="text/javascript")
         if parts.path == "/away":
             return self.reply(302, "", Location="http://out-of-scope.test/")
         if parts.path == "/go":

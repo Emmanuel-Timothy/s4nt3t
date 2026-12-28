@@ -192,5 +192,6 @@ aside dd { margin: 0; overflow-wrap: anywhere; }
   .menu a { padding: 0.4rem 0.5rem; }
   .top { flex-direction: column; gap: 0.25rem; }
 }
+.inline select { width: auto; margin: 0; }
 .address { overflow-wrap: anywhere; min-width: 14rem; }
 details { margin-top: 1.5rem; }

@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from s4nt3t import pipeline, reports, tools
+from s4nt3t import monitor, pipeline, reports, tools
 from s4nt3t.db import ScanBusy
 from s4nt3t.pipeline import Scan
 
@@ -169,3 +169,49 @@ def test_report_needs_review_and_editing_clears_it(db, site):
 def test_steps_all_exist():
     assert all(hasattr(Scan, step) for step in pipeline.STEPS)
     assert os.environ["S4NT3T_HOME"]
+
+
+def test_a_rescan_reports_what_changed(db, site, fake, target, monkeypatch):
+    shown = []
+    monkeypatch.setattr(monitor, "popup", shown.append)
+    db.watch(site["id"], 24)
+    target.files = {"/app.js": "one()", "/same.js": "same()"}
+
+    def crawl(*paths):
+        rows = [
+            {
+                "request": {"endpoint": target.base + p, "method": "GET"},
+                "response": {"status_code": s},
+            }
+            for p, s in paths
+        ]
+        fake("katana", rows)
+
+    before = [("/search?q=a", 200), ("/app.js", 200), ("/same.js", 200)]
+    crawl(*before)
+    scan_id, status = run(db, site)
+    assert status == "finished" and db.alerts() == []
+    assert "starting point" in " ".join(db.scan(scan_id)["notes"])
+
+    target.files["/app.js"] = 'two(); get("/api/items"); get("/account/delete")'
+    target.files["/random.js"] = None  # answers differently every time
+    crawl(*before, ("/admin", 200), ("/gone", 404), ("/random.js", 200))
+    run(db, site)
+    assert {(a["kind"], a["value"]) for a in db.alerts()} == {
+        ("changed", target.base + "/app.js"),
+        ("script", target.base + "/random.js"),
+        ("page", target.base + "/admin"),
+        ("page", target.base + "/api/items"),
+        ("endpoint", target.base + "/account/delete"),
+    }
+    assert shown == ["5 new on practice"]
+    db.see_alerts()
+    run(db, site)
+    assert db.alerts(unseen=True) == [] and len(shown) == 1
+
+
+def test_a_described_page_keeps_the_status_the_crawl_saw(db, site):
+    scan_id = db.create_scan(site["id"])
+    db.add_item(scan_id, "page", "https://a.example/x", {"status": 404})
+    Scan(db, scan_id)._page("https://a.example/x")
+    assert db.items(scan_id, "page")[0]["data"] == {"status": 404}

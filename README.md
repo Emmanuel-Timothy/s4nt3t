@@ -36,6 +36,19 @@ s4nt3t finding 3            # evidence for one finding
 s4nt3t report 3 --edit      # then --reviewed, then --export report.md
 ```
 
+## Watch for changes
+
+```sh
+s4nt3t monitor on acme --every 1d   # or 12h, 1w
+s4nt3t monitor run                  # keeps the schedule. An open dashboard does this too
+s4nt3t alerts                       # what is new. --seen clears the list
+s4nt3t monitor notify --webhook https://discord.com/api/webhooks/... --test
+```
+
+The first scan is the starting point. After that you get an alert for each new host, site, page, script, API address, piece of software and finding, and for each script whose content changed. Scheduled scans follow the same scope and request limit as any other scan, and they run only while your computer is on. If it was off, one scan runs when S4nt3t next starts.
+
+Alerts of monitored programs also show as a desktop notification where your system supports it.
+
 ## Try it on a practice app
 
 [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) is vulnerable on purpose.

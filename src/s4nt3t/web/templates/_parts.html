@@ -34,6 +34,23 @@
 </table></div>
 {% endmacro %}
 
+{# Alert links only lead to web addresses or to a finding here. #}
+{% macro alerts_table(rows) %}
+<div class="scroll"><table class="list">
+  <thead><tr><th>Change</th><th>Where</th></tr></thead>
+  <tbody>
+  {% for a in rows %}
+  <tr>
+    <td class="when">{{ KINDS[a.kind] }}</td>
+    <td class="wide">{% if a.data.finding %}<a href="/findings/{{ a.data.finding }}">{{ a.value }}</a>
+      {%- elif a.data.url and web_link(a.data.url) %}<a href="{{ a.data.url }}" rel="noreferrer noopener" target="_blank">{{ a.value }}</a>
+      {%- else %}{{ a.value }}{% endif %}{% if a.data.note %}<span class="sub">{{ a.data.note }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+
 {% macro scan_state(scan) %}<span class="state scan-{{ scan.status }}">{{ "Starting" if scan.status == "queued" else scan.status | capitalize }}</span>{% endmacro %}
 
 {# What one scan is doing or did. The script in app.js keeps it up to date while it runs. #}

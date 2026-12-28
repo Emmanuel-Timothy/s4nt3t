@@ -42,6 +42,16 @@ CREATE TABLE IF NOT EXISTS reports (
 CREATE TABLE IF NOT EXISTS requests (
   id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
   at REAL NOT NULL, method TEXT NOT NULL, url TEXT NOT NULL, status INTEGER, blocked TEXT);
+CREATE TABLE IF NOT EXISTS watches (
+  program_id INTEGER PRIMARY KEY REFERENCES programs(id) ON DELETE CASCADE,
+  hours REAL NOT NULL, deep INTEGER NOT NULL DEFAULT 0, next_run REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY, program_id INTEGER NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+  scan_id INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, value TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}',
+  at REAL NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS alerts_by_program ON alerts(program_id, seen);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS requests_by_scan ON requests(scan_id);
 """
 
@@ -321,6 +331,102 @@ class Database:
 
     def update_finding(self, finding_id: int, **values: Any) -> None:
         self._update("findings", finding_id, values)
+
+    # Monitoring
+
+    def comparable_scans(self, scan: dict) -> list[dict[str, Any]]:
+        """Finished scans of the same program that ran at least the same steps, newest first.
+
+        After an update adds a step, everything that step finds would look new.
+        """
+        steps = set(scan["done"]) - {"compare"}
+        rows = self._all(
+            "SELECT * FROM scans WHERE program_id=? AND status='finished' AND id<>?"
+            " ORDER BY finished DESC",
+            scan["program_id"],
+            scan["id"],
+        )
+        return [row for row in rows if steps <= set(row["done"])]
+
+    def items_of(self, scans: list[dict], kind: str) -> list[dict[str, Any]]:
+        return self._all(
+            "SELECT DISTINCT value, data FROM items WHERE kind=?"
+            " AND scan_id IN (SELECT value FROM json_each(?))",
+            kind,
+            json.dumps([scan["id"] for scan in scans]),
+        )
+
+    def save_alerts(self, program_id: int, scan_id: int, alerts: list[dict]) -> None:
+        """Replaces what this scan had, so comparing again adds nothing twice."""
+        with self.transaction():
+            self.conn.execute("DELETE FROM alerts WHERE scan_id=?", (scan_id,))
+            self.conn.executemany(
+                "INSERT INTO alerts (program_id, scan_id, kind, value, data, at)"
+                " VALUES (?,?,?,?,?,?)",
+                [
+                    (program_id, scan_id, a["kind"], a["value"], json.dumps(a["data"]), time.time())
+                    for a in alerts
+                ],
+            )
+
+    def alerts(self, program_id: int | None = None, unseen: bool = False) -> list[dict[str, Any]]:
+        """Newest scan first, and in the order they were found within a scan."""
+        return self._all(
+            "SELECT a.*, p.name AS program FROM alerts a JOIN programs p ON p.id=a.program_id"
+            " WHERE (? IS NULL OR a.program_id=?) AND (?=0 OR a.seen=0)"
+            " ORDER BY a.scan_id DESC, a.id",
+            program_id,
+            program_id,
+            int(unseen),
+        )
+
+    def count_unseen(self) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM alerts WHERE seen=0").fetchone()[0]
+
+    def see_alerts(self, program_id: int | None = None) -> None:
+        self.conn.execute(
+            "UPDATE alerts SET seen=1 WHERE ? IS NULL OR program_id=?", (program_id, program_id)
+        )
+
+    def watch(
+        self, program_id: int, hours: float, deep: bool = False, now: float | None = None
+    ) -> None:
+        """Changing other options keeps the time of the next scan, unless the interval changes."""
+        self.conn.execute(
+            "INSERT INTO watches (program_id, hours, deep, next_run) VALUES (?,?,?,?)"
+            " ON CONFLICT(program_id) DO UPDATE SET deep=excluded.deep, next_run="
+            "CASE WHEN hours=excluded.hours THEN next_run ELSE excluded.next_run END,"
+            " hours=excluded.hours",
+            (program_id, hours, int(deep), (now or time.time()) + hours * 3600),
+        )
+
+    def unwatch(self, program_id: int) -> None:
+        self.conn.execute("DELETE FROM watches WHERE program_id=?", (program_id,))
+
+    def watched(self, program_id: int) -> dict[str, Any] | None:
+        return self._one("SELECT * FROM watches WHERE program_id=?", program_id)
+
+    def claim_due(self, now: float) -> list[dict[str, Any]]:
+        """Take the programs that are due and set their next time, so no one else takes them."""
+        with self.transaction():
+            due = self._all(
+                "SELECT w.* FROM watches w JOIN programs p ON p.id=w.program_id"
+                " WHERE p.rules_ok=1 AND w.next_run<=?",
+                now,
+            )
+            for row in due:
+                self.conn.execute(
+                    "UPDATE watches SET next_run=? WHERE program_id=?",
+                    (now + row["hours"] * 3600, row["program_id"]),
+                )
+        return due
+
+    def setting(self, key: str) -> str:
+        row = self.conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else ""
+
+    def set_setting(self, key: str, value: str) -> None:
+        self.conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (key, value))
 
     # Reports
 

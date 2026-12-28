@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import __version__, programs, reports, tools
+from . import __version__, monitor, programs, reports, tools
 from .db import STATUSES, Database, ScanBusy
 from .pipeline import STEPS, Scan
 from .scope import ScopeError
@@ -248,6 +248,81 @@ def report(db: Database, args: argparse.Namespace) -> None:
         print(_printable(current["body"]))
 
 
+def monitor_on(db: Database, args: argparse.Namespace) -> None:
+    program = _program(db, args.name)
+    if not program["rules_ok"]:
+        raise Problem(f"Confirm the rules first: s4nt3t program confirm {args.name}")
+    every = monitor.hours(args.every)
+    db.watch(program["id"], every, args.deep)
+    print(f"{args.name} is scanned {monitor.describe(every).lower()}.")
+    print("This works while the dashboard is open, or while this runs: s4nt3t monitor run")
+
+
+def monitor_off(db: Database, args: argparse.Namespace) -> None:
+    db.unwatch(_program(db, args.name)["id"])
+    print(f"{args.name} is no longer scanned on a schedule.")
+
+
+def monitor_list(db: Database, _args: argparse.Namespace) -> None:
+    rows = [(p, w) for p in db.programs() if (w := db.watched(p["id"]))]
+    if not rows:
+        print("Nothing is monitored. Start with: s4nt3t monitor on NAME --every 1d")
+    for program, watch in rows:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(watch["next_run"]))
+        locked = "" if program["rules_ok"] else "  (paused: rules not confirmed)"
+        deep = ", deep" if watch["deep"] else ""
+        every = monitor.describe(watch["hours"]).lower()
+        print(f"{program['name']}: {every}{deep}, next scan {when}{locked}")
+
+
+def monitor_run(db: Database, args: argparse.Namespace) -> None:
+    monitor_list(db, args)
+    print("Watching the schedule. Press Ctrl+C to close. A scan that has started carries on.")
+    try:
+        monitor.run_schedule(monitor.start_scan, lambda text: print(text, flush=True))
+    except KeyboardInterrupt:
+        print("Closed.")
+
+
+def monitor_notify(db: Database, args: argparse.Namespace) -> None:
+    if args.off:
+        monitor.set_webhook(db, "")
+        print("Alert messages are off. Alerts still show here and in the dashboard.")
+        return
+    if args.webhook:
+        monitor.set_webhook(db, args.webhook)
+    url = db.setting("webhook")
+    if args.test:
+        if not url:
+            raise Problem("Alerts are sent nowhere yet. Add --webhook with an address first.")
+        if problem := monitor.send(url, "S4nt3t can send alerts here."):
+            raise Problem(problem)
+        print("Sent a test message.")
+    elif url:
+        print(f"Alerts are sent to {monitor.webhook_host(url)}.")
+    else:
+        print("Alerts are sent nowhere. Add a Discord or Slack address with --webhook.")
+
+
+def alerts(db: Database, args: argparse.Namespace) -> None:
+    program_id = _program(db, args.program)["id"] if args.program else None
+    if args.seen:
+        db.see_alerts(program_id)
+        print("Marked as seen.")
+        return
+    rows = db.alerts(program_id, unseen=not args.all)
+    if not rows:
+        print("Nothing new.")
+    scan_id = None
+    for a in rows:
+        if a["scan_id"] != scan_id:
+            scan_id = a["scan_id"]
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(a["at"]))
+            print(f"{a['program']}, scan {scan_id}, {when}")
+        note = f"  ({a['data']['note']})" if a["data"].get("note") else ""
+        print(_printable(f"  {monitor.KINDS[a['kind']]:<20}{a['value']}{note}"))
+
+
 def doctor(_db: Database, _args: argparse.Namespace) -> None:
     rows = tools.doctor()
     for row in rows:
@@ -330,6 +405,32 @@ def parser() -> argparse.ArgumentParser:
     rep.add_argument("--export", metavar="FILE", help="save it as Markdown")
     rep.add_argument("--force", action="store_true", help="replace the file if it exists")
     rep.set_defaults(run=report)
+
+    watch = commands.add_parser("monitor", help="rescan on a schedule and alert you to changes")
+    actions = watch.add_subparsers(dest="action", required=True, metavar="ACTION")
+    on = actions.add_parser("on", help="rescan a program on a schedule")
+    on.add_argument("name")
+    on.add_argument("--every", default="1d", help="such as 12h, 1d or 1w")
+    on.add_argument("--deep", action="store_true", help="run every allowed check each time")
+    on.set_defaults(run=monitor_on)
+    off = actions.add_parser("off", help="stop rescanning a program")
+    off.add_argument("name")
+    off.set_defaults(run=monitor_off)
+    actions.add_parser("list", help="show what is monitored").set_defaults(run=monitor_list)
+    actions.add_parser("run", help="keep the schedule without the dashboard").set_defaults(
+        run=monitor_run
+    )
+    notify = actions.add_parser("notify", help="send alerts to Discord or Slack")
+    choice = notify.add_mutually_exclusive_group()
+    choice.add_argument("--webhook", metavar="URL")
+    choice.add_argument("--off", action="store_true")
+    notify.add_argument("--test", action="store_true", help="send a test message")
+    notify.set_defaults(run=monitor_notify)
+    told = commands.add_parser("alerts", help="show what is new since earlier scans")
+    told.add_argument("program", nargs="?")
+    told.add_argument("--all", action="store_true", help="include alerts you have seen")
+    told.add_argument("--seen", action="store_true", help="mark them as seen")
+    told.set_defaults(run=alerts)
 
     dash = commands.add_parser("dashboard", help="open the dashboard in your browser")
     dash.add_argument("--port", type=int, default=8737)
