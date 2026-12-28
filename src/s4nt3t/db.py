@@ -221,6 +221,19 @@ class Database:
             "SELECT value, data FROM items WHERE scan_id=? AND kind=? ORDER BY rowid", scan_id, kind
         )
 
+    def latest_items(self, kind: str, program_id: int | None = None) -> list[dict[str, Any]]:
+        """Each value once for its program, as the newest scan that saw it stored it."""
+        # With MAX, SQLite takes the other columns from the row that holds the maximum.
+        return self._all(
+            "SELECT i.value, i.data, MAX(i.scan_id) AS scan_id, s.program_id, s.started"
+            " FROM items i JOIN scans s ON s.id = i.scan_id"
+            " WHERE i.kind = ? AND (? IS NULL OR s.program_id = ?)"
+            " GROUP BY s.program_id, i.value ORDER BY i.value",
+            kind,
+            program_id,
+            program_id,
+        )
+
     def scan_map(self, scan_id: int) -> dict[str, list[dict[str, Any]]]:
         kinds = {"sites": "site", "pages": "page", "libraries": "library", "endpoints": "endpoint"}
         return {name: self.items(scan_id, kind) for name, kind in kinds.items()}
@@ -240,6 +253,14 @@ class Database:
             (scan_id,),
         ).fetchone()
         return {"sent": row["sent"], "blocked": row["blocked"]}
+
+    def request_totals(self) -> dict[int, dict[str, int]]:
+        """request_counts for every scan at once."""
+        rows = self.conn.execute(
+            "SELECT scan_id, COUNT(*) - COUNT(blocked) AS sent, COUNT(blocked) AS blocked"
+            " FROM requests GROUP BY scan_id"
+        )
+        return {r["scan_id"]: {"sent": r["sent"], "blocked": r["blocked"]} for r in rows}
 
     def requests(self, scan_id: int) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM requests WHERE scan_id=? ORDER BY id", scan_id)
@@ -411,6 +432,17 @@ class Database:
 
     def report(self, finding_id: int) -> dict[str, Any] | None:
         return self._one("SELECT * FROM reports WHERE finding_id=?", finding_id)
+
+    def reports(self, program_id: int | None = None) -> list[dict[str, Any]]:
+        """Every report with the finding it describes, ones still to review first."""
+        return self._all(
+            "SELECT r.finding_id, r.reviewed, r.edited, r.updated, f.title, f.url, f.severity,"
+            " f.status, f.program_id FROM reports r JOIN findings f ON f.id = r.finding_id"
+            " WHERE f.status != 'dismissed' AND (? IS NULL OR f.program_id = ?)"
+            " ORDER BY r.reviewed, r.updated DESC",
+            program_id,
+            program_id,
+        )
 
     def save_report(self, finding_id: int, body: str, *, edited: bool) -> None:
         """Saving new text always clears the reviewed mark."""

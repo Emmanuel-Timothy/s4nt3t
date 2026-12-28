@@ -10,15 +10,24 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 {% if programs %}
-<nav aria-label="Programs">
+<nav aria-label="Main">
   <a class="brand" href="/">S4nt3t</a>
-  <ul>
-  {% for p in programs %}
-    <li><a href="/programs/{{ p.id }}" {% if p.id == current %}aria-current="page"{% endif %}>{{ p.name }}</a></li>
+  {% set here = section or "overview" %}
+  <details class="switch">
+    <summary><span class="sub">Showing</span>{{ names[current] if current else "All programs" }}</summary>
+    <ul>
+      <li><a href="{{ menu_link(here, none) }}" {% if not current %}aria-current="true"{% endif %}>All programs</a></li>
+      {% for p in programs %}
+      <li><a href="{{ menu_link(here, p.id) }}" {% if p.id == current %}aria-current="true"{% endif %}>{{ p.name }}</a></li>
+      {% endfor %}
+      <li class="add"><a href="/programs/new">Add a program</a></li>
+    </ul>
+  </details>
+  <ul class="menu">
+  {% for key, label, _ in MENU %}
+    <li><a href="{{ menu_link(key, current) }}" {% if key == section %}aria-current="page"{% endif %}>{{ label }}</a></li>
   {% endfor %}
   </ul>
-  <a href="/alerts">Alerts{% if unseen %} ({{ unseen }}){% endif %}</a>
-  <a class="add" href="/programs/new">Add a program</a>
 </nav>
 {% endif %}
 <main id="main">{% block main %}{% endblock %}</main>

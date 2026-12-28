@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Assets{% endblock %}
+{% block main %}
+<h1>Assets</h1>
+<p>Every site your scans have reached, with the newest details for each.</p>
+{% if total %}
+{% if current %}<p><a href="/programs/{{ current }}/map">See libraries and hidden addresses from the newest scan</a></p>{% endif %}
+<form class="filters" method="get" action="/assets">
+  {% if current %}<input type="hidden" name="program" value="{{ current }}">{% endif %}
+  <label>Search <input type="search" name="q" value="{{ q }}" placeholder="Address, title or technology"></label>
+  <label>Technology <select name="tech"><option value="">Any</option>{% for t in techs %}<option {% if t == tech %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <button class="quiet">Filter</button>
+  {% if q or tech %}<a href="{{ menu_link('assets', current) }}">Clear</a>{% endif %}
+</form>
+{% if rows %}
+<div class="scroll"><table class="list">
+  <thead><tr><th>Site</th>{% if not current %}<th>Program</th>{% endif %}<th>Reply</th><th>Technology</th><th>Pages</th><th>Open findings</th><th>Seen in scan</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td class="wide"><a href="/assets/site?{{ {'program': r.program_id, 'url': r.url} | urlencode }}">{{ r.url }}</a><span class="sub">{{ r.title }}</span></td>
+    {% if not current %}<td>{{ names[r.program_id] }}</td>{% endif %}
+    <td class="num">{{ r.status or "" }}</td>
+    <td>{{ r.tech | join(", ") or "Not recognised" }}</td>
+    <td class="num">{{ r.pages }}</td>
+    <td class="num">{{ r.findings }}</td>
+    <td class="when"><a href="/scans/{{ r.scan_id }}">{{ r.seen | when }}</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p>No site matches these filters.</p>{% endif %}
+{% else %}<h2>No sites yet</h2><p>Sites appear here once a scan reaches them. <a href="{{ menu_link('scans', current) }}">Start a scan</a></p>{% endif %}
+{% if silent %}<details class="extra"><summary>Hosts that didn't answer ({{ silent | length }})</summary><ul class="plain">{% for h in silent %}<li>{{ h }}</li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

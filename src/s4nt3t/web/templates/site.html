@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}{{ site.url }}{% endblock %}
+{% block main %}
+<header class="top"><div>
+  <h1>{{ site.url }}</h1>
+  <p class="scope">{{ site.title }}</p></div>
+  {% if web_link(site.url) %}<a href="{{ site.url }}" rel="noreferrer noopener" target="_blank">Open the site</a>{% endif %}
+</header>
+<dl class="facts">
+  <div><dt>Reply</dt><dd>{{ site.status or "Unknown" }}</dd></div>
+  <div><dt>Technology</dt><dd>{{ site.tech | join(", ") or "Not recognised" }}</dd></div>
+  <div><dt>Seen in scan</dt><dd><a href="/scans/{{ site.scan_id }}">{{ site.seen | when }}</a></dd></div>
+</dl>
+<h2>Open findings <span class="count">{{ findings | length }}</span></h2>
+{% if findings %}{{ parts.findings_table(findings) }}{% else %}<p>None on this site.</p>{% endif %}
+<h2>Pages <span class="count">{{ pages | length }}</span></h2>
+{% if pages %}<ul class="plain rows">{% for p in pages %}<li>{% if web_link(p.value) %}<a href="{{ p.value }}" rel="noreferrer noopener" target="_blank">{{ p.value }}</a>{% else %}{{ p.value }}{% endif %}</li>{% endfor %}</ul>{% else %}<p>No pages mapped yet.</p>{% endif %}
+{% endblock %}
