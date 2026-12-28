@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ finding.title }}{% endblock %}
+{% block main %}
+<header class="top">
+  <div>
+    <p class="state {{ finding.status }}">{{ STATUS_NAMES[finding.status] }}</p>
+    <h1>{{ finding.title }}</h1>
+    <p class="scope">{% if linkable %}<a href="{{ finding.url }}" rel="noreferrer noopener" target="_blank">{{ finding.url }}</a>{% else %}{{ finding.url }}{% endif %}</p>
+  </div>
+</header>
+<dl class="facts">
+  <div><dt>Severity</dt><dd><span class="sev {{ finding.severity }}">{{ finding.severity }}</span></dd></div>
+  <div><dt>Found by</dt><dd>{{ finding.source }}</dd></div>
+  <div><dt>First seen</dt><dd>{{ finding.first_seen | when }}</dd></div>
+  <div><dt>Last seen</dt><dd>{{ finding.last_seen | when }}</dd></div>
+</dl>
+{% if finding.detail %}<p>{{ finding.detail }}</p>{% endif %}
+{% if finding.check_note %}<p>{{ finding.check_note }}</p>{% endif %}
+<div class="actions">
+  <a class="button" href="/findings/{{ finding.id }}/report">{{ "Open report" if report else "Write report" }}</a>
+  <form method="post" action="/findings/{{ finding.id }}/status"><input type="hidden" name="form_key" value="{{ form_key }}">
+  {% if finding.status == "dismissed" %}<input type="hidden" name="status" value="candidate"><button class="quiet">Reopen finding</button>
+  {% else %}<input type="hidden" name="status" value="dismissed"><button class="quiet">Dismiss finding</button>{% endif %}</form>
+</div>
+{% for e in finding.evidence %}
+<h2>Request</h2><pre tabindex="0">{{ e.request }}</pre>
+<h2>Response</h2><pre tabindex="0">{{ e.response }}</pre>
+{% endfor %}
+{% endblock %}

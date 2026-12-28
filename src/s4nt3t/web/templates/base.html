@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}S4nt3t{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{% if programs %}
+<nav aria-label="Programs">
+  <a class="brand" href="/">S4nt3t</a>
+  <ul>
+  {% for p in programs %}
+    <li><a href="/programs/{{ p.id }}" {% if p.id == current %}aria-current="page"{% endif %}>{{ p.name }}</a></li>
+  {% endfor %}
+  </ul>
+  <a class="add" href="/programs/new">Add a program</a>
+</nav>
+{% endif %}
+<main id="main">{% block main %}{% endblock %}</main>
+</body>
+</html>

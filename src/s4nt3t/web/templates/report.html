@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Report: {{ finding.title }}{% endblock %}
+{% block main %}
+<header class="top"><div>
+  <p class="state {{ 'confirmed' if report.reviewed else 'manual' }}" id="review-state">{{ "Reviewed" if report.reviewed else "Not reviewed yet" }}</p>
+  <h1>Report: {{ finding.title }}</h1></div>
+  <a href="/findings/{{ finding.id }}">Back to the finding</a>
+</header>
+<p>Check every claim against the evidence. Editing a reviewed report means reviewing it again.</p>
+<form method="post" class="stack wide" id="report" data-reviewed="{{ report.reviewed }}">
+  <input type="hidden" name="form_key" value="{{ form_key }}">
+  <label for="body">Report in Markdown</label>
+  <textarea id="body" name="body" rows="28" spellcheck="true">
+{{ report.body }}</textarea>
+  <div class="actions">
+    {% if report.reviewed %}<a class="button" id="export" href="/findings/{{ finding.id }}/report.md">Download Markdown</a>{% endif %}
+    <button name="action" value="review" id="review" {% if report.reviewed %}hidden{% endif %}>Mark as reviewed</button>
+    <button name="action" value="save" class="quiet">Save draft</button>
+  </div>
+</form>
+{% endblock %}

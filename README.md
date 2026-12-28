@@ -1,1 +1,72 @@
-# s4nt3t
+# S4nt3t
+
+S4nt3t finds likely bugs in bug bounty programs you are allowed to test, confirms them with harmless checks, and drafts the report. It never exploits a bug and never submits a report for you. Use it from a dashboard in your browser or from the terminal.
+
+Only scan targets whose rules allow automated scanning, or that you own.
+
+## Install
+
+You need Linux, macOS, or Windows with [WSL](https://learn.microsoft.com/windows/wsl/install), plus Git, GCC, [Go](https://go.dev/doc/install) and [uv](https://docs.astral.sh/uv/).
+
+```sh
+git clone https://github.com/Emmanuel-Timothy/s4nt3t && cd s4nt3t
+uv tool install .
+s4nt3t setup     # installs subfinder, httpx, katana, nuclei and its templates
+s4nt3t doctor    # checks that everything is there
+```
+
+## Use the dashboard
+
+```sh
+s4nt3t dashboard
+```
+
+It opens on your own computer only, at an address that holds a private token.
+
+## Use the terminal
+
+```sh
+s4nt3t program add acme --allow '*.example.com' --exclude pay.example.com --exclude /logout
+s4nt3t scan acme            # Ctrl+C stops it, --resume continues it, --deep runs more checks
+s4nt3t findings acme
+s4nt3t finding 3            # evidence for one finding
+s4nt3t report 3 --edit      # then --reviewed, then --export report.md
+```
+
+## Try it on a practice app
+
+[OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) is vulnerable on purpose.
+
+```sh
+docker run --rm -p 127.0.0.1:3000:3000 bkimminich/juice-shop
+s4nt3t program add juice --allow 127.0.0.1:3000 --local --rate 40 --rules-ok
+s4nt3t scan juice
+```
+
+## How it stays in scope
+
+All scanner web traffic goes through one local gateway, which reads each full request before it leaves.
+
+- Hosts, paths and redirects outside the scope are dropped.
+- Only GET, HEAD and OPTIONS requests pass.
+- One request limit covers every scanner. The default is 5 per second.
+- Private addresses are blocked unless you mark the program as a practice target.
+- If the gateway stops, the scan stops.
+
+Two things don't pass through it: subfinder's lookups, which ask public data sources, and ordinary DNS lookups. A GET request can still change something on a badly built site, so exclude paths such as `/logout` or `/delete`.
+
+Data is kept in `~/.s4nt3t`. Set `S4NT3T_HOME` to move it.
+
+## Work on the code
+
+```sh
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+```
+
+To include the slow test that runs the real scanners against a built-in test site, after `s4nt3t setup`:
+
+```sh
+S4NT3T_REAL=1 S4NT3T_REAL_BIN=~/.s4nt3t/bin S4NT3T_TEMPLATES=~/.s4nt3t/nuclei-templates uv run pytest tests/test_real_scanners.py
+```

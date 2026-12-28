@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% set scan = state.scan %}
+{% set active = state.active %}
+{% block title %}{{ program.name }}{% endblock %}
+{% block main %}
+<header class="top">
+  <div>
+    <h1>{{ program.name }}</h1>
+    <p class="scope">{{ program.allow | join(", ") }}{% if program.exclude %}, except {{ program.exclude | join(", ") }}{% endif %}</p>
+  </div>
+  <a href="/programs/{{ program.id }}/edit">Edit program</a>
+</header>
+
+{% if not ready %}<p class="error">Some scanners are missing. Run <code>s4nt3t setup</code> in your terminal first.</p>{% endif %}
+
+<section id="scan" class="scan" {% if active %}data-live="/programs/{{ program.id }}/live"{% endif %} aria-label="Scan">
+  {% if scan %}
+  <div class="scan-head">
+    <h2 id="scan-status">Scan {{ "starting" if scan.status == "queued" else scan.status }}</h2>
+    <p>Started {{ scan.started | when }}{% if scan.deep %}, deep{% endif %}</p>
+  </div>
+  <ol class="steps">
+    {% for key, label in STEPS.items() %}
+    <li data-step="{{ key }}" class="{{ 'done' if key in scan.done else 'now' if scan.step == key and active else '' }}">{{ label }}</li>
+    {% endfor %}
+  </ol>
+  <figure class="gate">
+    <div id="gate" class="ticks" aria-hidden="true">{% for ok in state.gate %}<i{% if not ok %} class="stopped"{% endif %}></i>{% endfor %}</div>
+    <figcaption><b id="sent">{{ state.sent }}</b> requests let through, <b id="blocked">{{ state.blocked }}</b> stopped at the gateway</figcaption>
+  </figure>
+  {% if scan.error %}<p class="error">{{ scan.error }}</p>{% endif %}
+  {% for n in scan.notes %}<p class="help">{{ n }}</p>{% endfor %}
+  {% if blocked %}
+  <details><summary>Why requests were stopped</summary>
+    <ul class="reasons">{% for b in blocked %}<li><span class="num">{{ b.count }}</span> {{ b.reason }}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% else %}
+  <h2>Not scanned yet</h2>
+  <p>A scan sends at most {{ "%g" | format(program.rate) }} requests per second and only reads pages.</p>
+  {% endif %}
+
+  <div class="actions">
+  {% if active %}
+    <form method="post" action="/programs/{{ program.id }}/stop"><input type="hidden" name="form_key" value="{{ form_key }}"><button class="quiet">Stop scan</button></form>
+  {% elif not program.rules_ok %}
+    <p>Scans are locked. <a href="/programs/{{ program.id }}/edit">Confirm that you read the rules</a> to unlock them.</p>
+  {% else %}
+    {% if scan and scan.status in ("stopped", "failed") %}
+    <form method="post" action="/programs/{{ program.id }}/scan"><input type="hidden" name="form_key" value="{{ form_key }}"><input type="hidden" name="resume" value="true"><button>Resume scan</button></form>
+    {% endif %}
+    <form method="post" action="/programs/{{ program.id }}/scan" class="inline"><input type="hidden" name="form_key" value="{{ form_key }}">
+      <button {% if scan and scan.status in ("stopped", "failed") %}class="quiet"{% endif %}>{{ "Scan again" if scan else "Start scan" }}</button>
+      <label class="tick"><input type="checkbox" name="deep" value="true"> Deep scan, which takes much longer</label></form>
+  {% endif %}
+  </div>
+</section>
+
+{% for status, rows in groups.items() if rows %}
+{% if status == "dismissed" %}<details class="dismissed"><summary>Dismissed ({{ rows | length }})</summary>{% else %}
+<h2>{{ STATUS_NAMES[status] }} <span class="count">{{ rows | length }}</span></h2>{% endif %}
+<ul class="findings">
+  {% for f in rows %}
+  <li><a href="/findings/{{ f.id }}"><span class="sev {{ f.severity }}">{{ f.severity }}</span><span class="what">{{ f.title }}<span class="sub">{{ f.url }}</span></span></a></li>
+  {% endfor %}
+</ul>
+{% if status == "dismissed" %}</details>{% endif %}
+{% else %}
+{% if scan and not active %}<h2>No findings</h2><p>The scan found nothing to report. A deep scan runs more checks.</p>{% endif %}
+{% endfor %}
+{% endblock %}
