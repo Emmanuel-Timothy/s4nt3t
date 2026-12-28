@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import checks, discover, reports, templates, tools
+from . import access, checks, discover, reports, templates, tools, vault
 from .checks import Client, Hit
 from .db import SEVERITIES, Database
 from .evidence import clean
@@ -28,6 +28,7 @@ STEPS = {
     "discover": "Look deeper",
     "checks": "Look for bugs",
     "confirm": "Confirm findings",
+    "access": "Access-control test",
     "drafts": "Draft reports",
 }
 TITLES = {
@@ -39,6 +40,7 @@ TITLES = {
     "reflected-input": ("Input is returned without escaping", "medium"),
     "graphql-introspection": ("GraphQL schema is public", "info"),
     "leaked-key": ("Possible key in a public script", "medium"),
+    "broken-access": ("One account can read another account's data", "high"),
 }
 checks.CHECKS["graphql-introspection"] = discover.graphql
 MAX_PAGES = 500
@@ -330,6 +332,65 @@ class Scan:
                 self.say(f"  Confirmed: {finding['title']} at {hit.url}")
             else:
                 self.db.update_finding(finding["id"], status="manual", check_note=f"{why} {MANUAL}")
+
+    def access(self) -> None:
+        """Browse as each saved account and flag pages one account should not see."""
+        assert self.client
+        rows = self.db.accounts(self.program["id"])
+        if len(rows) < 2:
+            if rows:
+                self.note("Access-control test skipped: add a second test account.")
+            return
+        try:
+            accounts = [{"label": row["label"], **vault.unseal(row["secret"])} for row in rows]
+        except vault.VaultError as exc:
+            self.note(f"Access-control test skipped: {exc}")
+            return
+        seeds = self.values("site") + self.values("page") + self.values("endpoint")
+        if not seeds:
+            self.note("Access-control test skipped: no pages were found to compare.")
+            return
+        try:
+            for hit, status in access.run(
+                self.client,
+                self.scope,
+                accounts,
+                seeds,
+                self.keep_going,
+                self.say,
+                skip=discover.risky,
+            ):
+                self._record_access(hit, status)
+        except access.AccessError as exc:
+            self.note(f"Access-control test: {exc}")
+
+    def _record_access(self, hit: Hit, status: str) -> None:
+        title, severity = TITLES[hit.kind]
+        key = finding_key(hit.kind, hit.url, hit.param)
+        values = {
+            "kind": hit.kind,
+            "title": title,
+            "severity": severity,
+            "url": hit.url,
+            "param": hit.param,
+            "source": "s4nt3t access",
+            "detail": hit.note,
+            "evidence": hit.evidence,
+        }
+        finding_id, new = self.db.record_finding(self.program["id"], self.id, key, values)
+        known = self.db.finding(finding_id)
+        if known and known["status"] == "dismissed":
+            return  # a finding the person set aside stays hidden
+        note = (
+            "A repeated cross-account read gave the same result."
+            if status == "confirmed"
+            else "Verify the two accounts are different users, then check this by hand."
+        )
+        self.db.update_finding(
+            finding_id, status=status, detail=hit.note, evidence=hit.evidence, check_note=note
+        )
+        if new:
+            self.say(f"  Found: {title} at {hit.url}")
 
     def drafts(self) -> None:
         for finding in self.db.findings(self.program["id"], "confirmed"):

@@ -115,6 +115,22 @@ def test_report_flow(browser, finding, db):
     assert browser.get(where + ".md").status_code == 409
 
 
+def test_accounts_section(browser, db):
+    save(browser)
+    program_id = db.program("acme")["id"]
+    where = f"/programs/{program_id}"
+    key = {"form_key": browser.key}
+    assert "Access-control test" in browser.get(where).text
+    bad = browser.post(where + "/accounts", data={**key, "label": "A", "headers": "X-Thing: 1"})
+    assert bad.status_code == 400 and "session" in bad.text
+    browser.post(where + "/accounts", data={**key, "label": "A", "headers": "Cookie: sid=a"})
+    page = browser.get(where).text
+    assert "A" in page and "Cookie" in page and "sid=a" not in page  # session stays hidden
+    assert len(db.accounts(program_id)) == 1
+    browser.post(where + "/accounts/remove", data={**key, "label": "A"})
+    assert db.accounts(program_id) == []
+
+
 def test_dismiss(browser, finding, db):
     data = {"form_key": browser.key, "status": "dismissed"}
     browser.post(f"/findings/{finding}/status", data=data)

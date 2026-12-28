@@ -36,6 +36,22 @@ s4nt3t finding 3            # evidence for one finding
 s4nt3t report 3 --edit      # then --reviewed, then --export report.md
 ```
 
+## Access control testing
+
+Give S4nt3t two of your own test accounts and it checks whether one can read the other's pages, a bug ready-made scanners usually miss. You paste a session you already hold, so S4nt3t never signs in for you.
+
+```sh
+# Copy a signed-in Cookie or Authorization header from your browser's dev tools.
+s4nt3t account add acme --label A --header 'Cookie: session=...' \
+    --check-url https://app.example.com/account --check-contains 'a@example.com'
+s4nt3t account add acme --label B --header 'Cookie: session=...' \
+    --check-url https://app.example.com/account --check-contains 'b@example.com'
+s4nt3t account list acme
+s4nt3t scan acme            # the scan now runs the access-control test too
+```
+
+During the scan, S4nt3t browses as each account to learn which pages belong to whom, then asks for one account's pages while signed in as the other. A page the second account can read, but a signed-out request cannot, becomes a finding. It sends read-only (GET) requests only, through the same scope and rate limits as every scan, and only ever between your own two accounts. The check address and phrase are optional but recommended: they let S4nt3t confirm both sessions are live and belong to different users. Sessions are encrypted on your computer. You can also manage accounts on a program's page in the dashboard.
+
 ## Try it on a practice app
 
 [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/) is vulnerable on purpose.

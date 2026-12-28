@@ -58,4 +58,28 @@
 </table></div>
 {% if sites | length > 5 %}<p class="more"><a href="/assets?program={{ program.id }}">See all {{ sites | length }} sites</a></p>{% endif %}
 {% endif %}
+
+<section class="accounts" aria-label="Access-control test">
+  <h2>Access-control test <span class="count">{{ accounts | length }}</span></h2>
+  <p class="help">Add two of your own signed-in sessions. A scan then checks whether one account can read the other's pages. It sends read-only requests between your two accounts, and sessions are encrypted on this computer.</p>
+  {% if accounts %}
+  <ul class="plain">
+    {% for a in accounts %}
+    <li class="account"><span class="what">{{ a.label }}<span class="sub">{{ a.headers | join(", ") or "no session headers" }}{% if a.check_url %} · checks {{ a.check_url }}{% endif %}</span></span>
+      <form method="post" action="/programs/{{ program.id }}/accounts/remove" class="inline">{{ parts.key() }}<input type="hidden" name="label" value="{{ a.label }}"><button class="quiet">Remove</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <details{% if not accounts %} open{% endif %}><summary>Add a test account</summary>
+  <form method="post" action="/programs/{{ program.id }}/accounts" class="account-form">
+    {{ parts.key() }}
+    <label>Label<input name="label" placeholder="A" required></label>
+    <label>Session headers, one per line<textarea name="headers" rows="2" placeholder="Cookie: session=..." required></textarea></label>
+    <label>Check address, optional<input name="check_url" placeholder="https://site.example/account"></label>
+    <label>Text shown only to this account, optional<input name="check_contains" placeholder="you@example.com"></label>
+    <button>Save account</button>
+  </form>
+  </details>
+</section>
 {% endblock %}
