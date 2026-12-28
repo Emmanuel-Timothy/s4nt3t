@@ -1,29 +1,44 @@
 {% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
 {% block title %}{{ finding.title }}{% endblock %}
 {% block main %}
 <header class="top">
   <div>
-    <p class="state {{ finding.status }}">{{ STATUS_NAMES[finding.status] }}</p>
     <h1>{{ finding.title }}</h1>
-    <p class="scope">{% if linkable %}<a href="{{ finding.url }}" rel="noreferrer noopener" target="_blank">{{ finding.url }}</a>{% else %}{{ finding.url }}{% endif %}</p>
+    <p class="scope">{% if web_link(finding.url) %}<a href="{{ finding.url }}" rel="noreferrer noopener" target="_blank">{{ finding.url }}</a>{% else %}{{ finding.url }}{% endif %}</p>
   </div>
 </header>
-<dl class="facts">
-  <div><dt>Severity</dt><dd><span class="sev {{ finding.severity }}">{{ finding.severity }}</span></dd></div>
-  <div><dt>Found by</dt><dd>{{ finding.source }}</dd></div>
-  <div><dt>First seen</dt><dd>{{ finding.first_seen | when }}</dd></div>
-  <div><dt>Last seen</dt><dd>{{ finding.last_seen | when }}</dd></div>
-</dl>
-{% if finding.detail %}<p>{{ finding.detail }}</p>{% endif %}
-{% if finding.check_note %}<p>{{ finding.check_note }}</p>{% endif %}
-<div class="actions">
+<div class="split">
+<div>
+  {% if finding.detail %}<h2>What was found</h2><p>{{ finding.detail }}</p>{% endif %}
+  {% if finding.check_note %}<h2>How it was checked</h2><p>{{ finding.check_note }}</p>{% endif %}
+  <h2>See it yourself</h2>
+  <p>Send this request and compare the reply with the evidence.</p>
+  <pre tabindex="0">{{ replay }}</pre>
+  {% for e in finding.evidence %}
+  <h2>Evidence{% if finding.evidence | length > 1 %} {{ loop.index }}{% endif %}</h2>
+  <h3>Request</h3><pre tabindex="0">{{ e.request }}</pre>
+  <h3>Response</h3><pre tabindex="0">{{ e.response }}</pre>
+  {% endfor %}
+  {% if impact %}<h2>Impact</h2><p>{{ impact }}</p>{% endif %}
+  {% if fix %}<h2>Suggested fix</h2><p>{{ fix }}</p>{% endif %}
+  {% if alike %}<h2>Same problem elsewhere <span class="count">{{ alike | length }}</span></h2>{{ parts.findings_table(alike) }}{% endif %}
+</div>
+<aside aria-label="Finding details">
   <a class="button" href="/findings/{{ finding.id }}/report">{{ "Open report" if report else "Write report" }}</a>
-  <form method="post" action="/findings/{{ finding.id }}/status"><input type="hidden" name="form_key" value="{{ form_key }}">
+  <form method="post" action="/findings/{{ finding.id }}/status">{{ parts.key() }}
   {% if finding.status == "dismissed" %}<input type="hidden" name="status" value="candidate"><button class="quiet">Reopen finding</button>
   {% else %}<input type="hidden" name="status" value="dismissed"><button class="quiet">Dismiss finding</button>{% endif %}</form>
+  <dl>
+    <dt>Status</dt><dd><span class="state {{ finding.status }}">{{ STATUS_NAMES[finding.status] }}</span></dd>
+    <dt>Severity</dt><dd>{{ parts.severity(finding.severity) }}</dd>
+    {% if weakness %}<dt>Weakness</dt><dd>{{ weakness }}</dd>{% endif %}
+    {% if finding.param %}<dt>Parameter</dt><dd>{{ finding.param }}</dd>{% endif %}
+    <dt>Program</dt><dd><a href="/programs/{{ finding.program_id }}">{{ names[finding.program_id] }}</a></dd>
+    <dt>Found by</dt><dd>{{ finding.source }}</dd>
+    <dt>First seen</dt><dd>{{ finding.first_seen | when }}</dd>
+    <dt>Last seen</dt><dd>{{ finding.last_seen | when }}</dd>
+  </dl>
+</aside>
 </div>
-{% for e in finding.evidence %}
-<h2>Request</h2><pre tabindex="0">{{ e.request }}</pre>
-<h2>Response</h2><pre tabindex="0">{{ e.response }}</pre>
-{% endfor %}
 {% endblock %}
