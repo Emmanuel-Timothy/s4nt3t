@@ -130,3 +130,10 @@ th { font-weight: 600; color: var(--soft); }
   nav ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
   .top { flex-direction: column; gap: 0.25rem; }
 }
+
+.alert { display: flex; gap: 1rem; padding: 0.7rem 0; border-top: 1px solid var(--line); }
+.findings .alert a { display: inline; padding: 0; border: 0; color: var(--act); text-decoration: underline; }
+.alert .what { overflow-wrap: anywhere; }
+.alert.seen { color: var(--soft); }
+.kind { flex: 0 0 9rem; font-weight: 600; }
+select { font: inherit; color: var(--ink); background: var(--ground); border: 1px solid var(--soft); border-radius: 4px; padding: 0.5rem 0.65rem; }

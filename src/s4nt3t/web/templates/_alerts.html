@@ -1,0 +1,10 @@
+{# A list of alerts. Links only lead to web addresses or to this dashboard. #}
+<ul class="findings">
+  {% for a in rows %}
+  <li class="alert{% if a.seen %} seen{% endif %}"><span class="kind">{{ KINDS[a.kind] }}</span><span class="what">
+    {%- if a.data.finding %}<a href="/findings/{{ a.data.finding }}">{{ a.value }}</a>
+    {%- elif a.data.url is web_address %}<a href="{{ a.data.url }}" rel="noreferrer noopener" target="_blank">{{ a.value }}</a>
+    {%- else %}{{ a.value }}{% endif %}
+    {%- if a.data.note %}<span class="sub">{{ a.data.note }}</span>{% endif %}</span></li>
+  {% endfor %}
+</ul>

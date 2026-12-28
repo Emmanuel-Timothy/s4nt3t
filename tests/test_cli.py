@@ -54,3 +54,31 @@ def test_findings_and_reports(run, db, make_program, tmp_path):
     run("finding", number, "--dismiss")
     assert "No findings" in run("findings", "acme")
     assert "No scan is running" in run("stop", "acme")
+
+
+def test_monitoring_commands(run, db, make_program, monkeypatch):
+    locked, _ = make_program(["b.example"], name="locked", rules_ok=False)
+    program, _ = make_program(["a.example"], name="acme")
+    assert "Nothing is monitored" in run("monitor", "list")
+    assert "Confirm the rules" in run("monitor", "on", "locked", code=1)
+    assert "at least 1 hour" in run("monitor", "on", "acme", "--every", "5m", code=1)
+    assert "monitor run" in run("monitor", "on", "acme", "--every", "12h")
+    assert db.watched(program["id"])["hours"] == 12
+    assert "every 12 hours" in run("monitor", "list")
+    assert "https" in run("monitor", "notify", "--webhook", "http://chat.example/s3cr", code=1)
+    out = run("monitor", "notify", "--webhook", "https://chat.example/s3cr")
+    assert "chat.example" in out and "s3cr" not in out
+    run("monitor", "notify", "--off")
+    assert db.setting("webhook") == ""
+    assert "nowhere" in run("monitor", "notify", "--test", code=1)
+
+    assert "Nothing new" in run("alerts")
+    values = [{"kind": "page", "value": "https://a.example/\x1b[2J", "data": {"note": ""}}]
+    db.save_alerts(program["id"], db.create_scan(program["id"]), values)
+    out = run("alerts", "acme")
+    assert "New page" in out and "\x1b" not in out
+    run("alerts", "--seen")
+    assert "Nothing new" in run("alerts")
+    assert "New page" in run("alerts", "--all")
+    run("monitor", "off", "acme")
+    assert db.watched(program["id"]) is None

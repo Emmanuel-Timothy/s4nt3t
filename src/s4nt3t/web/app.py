@@ -5,8 +5,6 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
-import subprocess
-import sys
 import threading
 import time
 import webbrowser
@@ -22,8 +20,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .. import programs, reports, tools
-from ..db import Database, ScanBusy, home
+from .. import monitor, programs, reports, tools
+from ..db import Database, ScanBusy
+from ..monitor import start_scan
 from ..pipeline import STEPS
 from ..scope import ScopeError
 
@@ -56,27 +55,14 @@ def open_db() -> Iterator[Database]:
 Db = Annotated[Database, Depends(open_db)]
 
 
-def start_scan(program: dict, scan_id: int) -> None:
-    logs = home() / "logs"
-    logs.mkdir(exist_ok=True)
-    command = [sys.executable, "-m", "s4nt3t", "scan", program["name"], "--scan-id", str(scan_id)]
-    with (logs / f"scan-{scan_id}.log").open("a") as log:
-        process = subprocess.Popen(
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-    # Collect the process when it ends, so it doesn't look alive afterwards.
-    threading.Thread(target=process.wait, daemon=True).start()
-
-
 def create_app(token: str) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     views = Jinja2Templates(directory=HERE / "templates")
     form_key = hashlib.sha256(f"form:{token}".encode()).hexdigest()
     views.env.globals.update(form_key=form_key, STEPS=STEPS, STATUS_NAMES=STATUS_NAMES)
+    views.env.globals.update(KINDS=monitor.KINDS, INTERVALS=monitor.INTERVALS)
+    views.env.filters["every"] = monitor.describe
+    views.env.tests["web_address"] = lambda url: urlsplit(url or "").scheme in ("http", "https")
     views.env.filters["when"] = lambda at: time.strftime("%d %b %Y, %H:%M", time.localtime(at))
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
@@ -103,6 +89,7 @@ def create_app(token: str) -> FastAPI:
 
     def show(request: Request, db: Database | None, name: str, code: int = 200, **values):
         values["programs"] = db.programs() if db else []
+        values["unseen"] = db.count_unseen() if db else 0
         return views.TemplateResponse(request, name, values, status_code=code)
 
     def get_program(db: Database, program_id: int) -> dict:
@@ -240,6 +227,8 @@ def create_app(token: str) -> FastAPI:
             groups=groups,
             blocked=blocked,
             ready=ready,
+            watch=db.watched(program_id),
+            alerts=db.alerts(program_id, unseen=True),
         )
 
     @app.get("/programs/{program_id}/live")
@@ -279,6 +268,65 @@ def create_app(token: str) -> FastAPI:
         get_program(db, program_id)
         db.request_stop(program_id)
         return RedirectResponse(f"/programs/{program_id}", 303)
+
+    @app.post("/programs/{program_id}/monitor", dependencies=Safe)
+    def set_monitor(
+        db: Db,
+        program_id: int,
+        hours: Annotated[float, Form()],
+        deep: Annotated[bool, Form()] = False,
+    ):
+        program = get_program(db, program_id)
+        if hours == 0:
+            db.unwatch(program_id)
+        elif not program["rules_ok"]:
+            raise HTTPException(400, "Confirm that you read the program's rules first.")
+        else:
+            try:
+                db.watch(program_id, monitor.check_hours(hours), deep)
+            except ScopeError as exc:
+                raise HTTPException(400, str(exc)) from exc
+        return RedirectResponse(f"/programs/{program_id}#monitor", 303)
+
+    def alerts_view(request: Request, db: Database, code: int = 200, message: str = ""):
+        url = db.setting("webhook")
+        return show(
+            request,
+            db,
+            "alerts.html",
+            code,
+            alerts=db.alerts()[:500],
+            sent_to=monitor.webhook_host(url),
+            message=message,
+            failed=code != 200,
+            current=None,
+        )
+
+    @app.get("/alerts")
+    def alerts_page(request: Request, db: Db):
+        return alerts_view(request, db)
+
+    @app.post("/alerts/seen", dependencies=Safe)
+    def seen(db: Db, program_id: Annotated[int | None, Form()] = None):
+        db.see_alerts(program_id)
+        return RedirectResponse(f"/programs/{program_id}" if program_id else "/alerts", 303)
+
+    @app.post("/alerts/webhook", dependencies=Safe)
+    def webhook(request: Request, db: Db, webhook: Annotated[str, Form()] = ""):
+        try:
+            monitor.set_webhook(db, webhook)
+        except ScopeError as exc:
+            return alerts_view(request, db, 400, str(exc))
+        return RedirectResponse("/alerts", 303)
+
+    @app.post("/alerts/test", dependencies=Safe)
+    def test_webhook(request: Request, db: Db):
+        url = db.setting("webhook")
+        if not url:
+            return alerts_view(request, db, 400, "Save a webhook address first.")
+        if problem := monitor.send(url, "S4nt3t can send alerts here."):
+            return alerts_view(request, db, 502, problem)
+        return alerts_view(request, db, message="Sent a test message.")
 
     @app.get("/findings/{finding_id}")
     def finding_page(request: Request, db: Db, finding_id: int):
@@ -349,6 +397,7 @@ def serve(port: int, open_browser: bool = True) -> None:
     # After '#', so the token never reaches a server log.
     address = f"http://127.0.0.1:{port}/login#{token}"
     print(f"Dashboard: {address}\nKeep this address private. Press Ctrl+C to close.", flush=True)
+    threading.Thread(target=monitor.run_schedule, args=(start_scan,), daemon=True).start()
     if open_browser:
         threading.Timer(1, webbrowser.open, [address]).start()
     uvicorn.run(create_app(token), host="127.0.0.1", port=port, log_level="warning")

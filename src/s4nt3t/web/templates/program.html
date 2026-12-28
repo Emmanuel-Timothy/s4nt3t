@@ -56,6 +56,30 @@
   </div>
 </section>
 
+{% if alerts %}
+<h2>New since you last looked <span class="count">{{ alerts | length }}</span></h2>
+{% with rows = alerts[:50] %}{% include "_alerts.html" %}{% endwith %}
+<form method="post" action="/alerts/seen" class="actions"><input type="hidden" name="form_key" value="{{ form_key }}"><input type="hidden" name="program_id" value="{{ program.id }}"><button class="quiet">Mark as seen</button>
+{% if alerts | length > 50 %}<a href="/alerts">See all {{ alerts | length }}</a>{% endif %}</form>
+{% endif %}
+
+{% if program.rules_ok %}
+<section id="monitor" aria-labelledby="monitor-title">
+<h2 id="monitor-title">Monitoring</h2>
+<p>{% if watch %}Next scan {{ watch.next_run | when }}, or as soon as S4nt3t runs after that.{% else %}Rescan on a schedule and get an alert when something new appears.{% endif %} It works while this dashboard or <code>s4nt3t monitor run</code> is running.</p>
+<form method="post" action="/programs/{{ program.id }}/monitor" class="inline"><input type="hidden" name="form_key" value="{{ form_key }}">
+  <label for="hours">Rescan</label>
+  <select id="hours" name="hours">
+    <option value="0">Never</option>
+    {% for value, label in INTERVALS.items() %}<option value="{{ value }}" {% if watch and watch.hours == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    {% if watch and watch.hours not in INTERVALS %}<option value="{{ watch.hours }}" selected>{{ watch.hours | every }}</option>{% endif %}
+  </select>
+  <label class="tick"><input type="checkbox" name="deep" value="true" {% if watch and watch.deep %}checked{% endif %}> Deep scan</label>
+  <button class="quiet">Save schedule</button>
+</form>
+</section>
+{% endif %}
+
 {% for status, rows in groups.items() if rows %}
 {% if status == "dismissed" %}<details class="dismissed"><summary>Dismissed ({{ rows | length }})</summary>{% else %}
 <h2>{{ STATUS_NAMES[status] }} <span class="count">{{ rows | length }}</span></h2>{% endif %}

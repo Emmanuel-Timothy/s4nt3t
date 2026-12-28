@@ -121,3 +121,50 @@ def test_dismiss(browser, finding, db):
     assert db.finding(finding)["status"] == "dismissed"
     data["status"] = "confirmed"
     assert browser.post(f"/findings/{finding}/status", data=data).status_code == 400
+
+
+def test_monitoring_can_be_switched_on_and_off(browser, db):
+    save(browser)
+    program_id = db.program("acme")["id"]
+    where = f"/programs/{program_id}/monitor"
+    key = {"form_key": browser.key}
+    assert browser.post(where, data={**key, "hours": "24"}).status_code == 400  # rules
+    save(browser, program_id=program_id, rules_ok="true")
+    assert browser.post(where, data={"hours": "24"}).status_code == 403
+    assert "Next scan" in browser.post(where, data={**key, "hours": "24"}).text
+    assert db.watched(program_id)["hours"] == 24
+    first = db.watched(program_id)["next_run"]
+    browser.post(where, data={**key, "hours": "24", "deep": "true"})
+    assert db.watched(program_id)["next_run"] == first and db.watched(program_id)["deep"]
+    assert browser.post(where, data={**key, "hours": "0.1"}).status_code == 400
+    browser.post(where, data={**key, "hours": "0"})
+    assert db.watched(program_id) is None
+
+
+def test_alerts_show_and_can_be_marked_as_seen(browser, db, finding):
+    program_id = db.program("acme")["id"]
+    evil = "https://a.example/<script>alert(1)</script>"
+    rows = [
+        {"kind": "page", "value": evil, "data": {"note": evil, "url": "javascript:alert(1)"}},
+        {"kind": "finding", "value": "Bad", "data": {"finding": finding}},
+    ]
+    db.save_alerts(program_id, db.create_scan(program_id), rows)
+    for path in ("/alerts", f"/programs/{program_id}"):
+        page = browser.get(path).text
+        assert "New page" in page and f"/findings/{finding}" in page
+        assert "<script>alert" not in page and 'href="javascript' not in page
+    assert "Alerts (2)" in browser.get("/").text
+    browser.post("/alerts/seen", data={"form_key": browser.key, "program_id": program_id})
+    assert db.alerts(unseen=True) == []
+    assert "New page" in browser.get("/alerts").text
+
+
+def test_webhook_can_be_saved_and_stays_hidden(browser, db):
+    save(browser)
+    key = {"form_key": browser.key}
+    bad = browser.post("/alerts/webhook", data={**key, "webhook": "http://chat.example"})
+    assert bad.status_code == 400 and "https" in bad.text
+    page = browser.post("/alerts/webhook", data={**key, "webhook": "https://chat.example/s3cr"})
+    assert "chat.example" in page.text and "s3cr" not in page.text
+    browser.post("/alerts/webhook", data={**key, "webhook": ""})
+    assert db.setting("webhook") == ""

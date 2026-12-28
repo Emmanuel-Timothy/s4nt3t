@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import checks, reports, templates, tools
+from . import checks, monitor, reports, templates, tools
 from .checks import Client, Hit
 from .db import SEVERITIES, Database
 from .evidence import clean
@@ -26,6 +26,7 @@ STEPS = {
     "checks": "Look for bugs",
     "confirm": "Confirm findings",
     "drafts": "Draft reports",
+    "compare": "Compare scans",
 }
 TITLES = {
     "exposed-git": ("Git repository exposed", "high"),
@@ -120,6 +121,8 @@ class Scan:
         except Exception as exc:  # the scan keeps what it has and can resume
             status, error = "failed", str(exc) or type(exc).__name__
         self.db.update_scan(self.id, status=status, error=error, finished=time.time())
+        if problem := monitor.announce(self.db, self.id):
+            self.note(problem)
         return status
 
     def _tool(self, name: str, lines: list[str], *args: str, timeout: float = 3600):
@@ -182,9 +185,10 @@ class Scan:
             args += ["-mdp", str(MAX_PAGES), "-ct", "20m"]
             for found in self._tool("katana", sites, *args):
                 url = (found.get("request") or {}).get("endpoint", "")
+                answer = (found.get("response") or {}).get("status_code")
                 method = (found.get("request") or {}).get("method", "GET")
                 if method == "GET" and self.scope.check_url(url).allowed:
-                    self.db.add_item(self.id, "page", url)
+                    self.db.add_item(self.id, "page", url, {"status": answer})
         self.say(f"  {len(self.values('page'))} pages")
 
     def checks(self) -> None:
@@ -274,3 +278,14 @@ class Scan:
         for finding in self.db.findings(self.program["id"], "confirmed"):
             if not self.db.report(finding["id"]):
                 reports.draft(self.db, finding["id"])
+
+    def compare(self) -> None:
+        assert self.client
+        read_all = monitor.hash_scripts(self.db, self.id, self.client, self.scope, self.keep_going)
+        if not read_all:
+            self.note(f"Only the first {monitor.MAX_SCRIPTS} scripts were checked for changes.")
+        alerts = monitor.compare(self.db, self.id)
+        if alerts is None:
+            self.note(monitor.FIRST)
+            return
+        self.say(f"  {len(alerts)} new since earlier scans")

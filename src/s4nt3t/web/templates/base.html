@@ -17,6 +17,7 @@
     <li><a href="/programs/{{ p.id }}" {% if p.id == current %}aria-current="page"{% endif %}>{{ p.name }}</a></li>
   {% endfor %}
   </ul>
+  <a href="/alerts">Alerts{% if unseen %} ({{ unseen }}){% endif %}</a>
   <a class="add" href="/programs/new">Add a program</a>
 </nav>
 {% endif %}
