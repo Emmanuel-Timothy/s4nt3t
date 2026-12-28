@@ -137,3 +137,15 @@ def test_dismiss(browser, finding, db):
     assert db.finding(finding)["status"] == "dismissed"
     data["status"] = "confirmed"
     assert browser.post(f"/findings/{finding}/status", data=data).status_code == 400
+
+
+def test_map_page(browser, db):
+    save(browser)
+    where = f"/programs/{db.program('acme')['id']}/map"
+    assert "Scans are locked" in browser.get(where).text
+    scan_id = db.create_scan(db.program("acme")["id"])
+    data = {"method": "?", "url": "https://a/<b>", "source": "JavaScript", "note": "", "status": 0}
+    db.add_item(scan_id, "endpoint", "? x", data)
+    db.add_item(scan_id, "site", "https://a", {"title": "<script>alert(1)", "status": 200})
+    page = browser.get(where).text
+    assert "https://a/&lt;b&gt;" in page and "<script>alert" not in page

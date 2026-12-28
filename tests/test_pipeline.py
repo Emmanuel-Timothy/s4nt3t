@@ -72,18 +72,24 @@ def test_full_scan_then_rescan(db, site):
     scan_id, status = run(db, site)
     assert (status, db.scan(scan_id)["error"]) == ("finished", "")
     found = {f["kind"]: f for f in db.findings(site["id"])}
-    assert set(found) == {"exposed-git", "reflected-input", "open-redirect", "odd"}
+    assert set(found) == {
+        "exposed-git",
+        "reflected-input",
+        "open-redirect",
+        "graphql-introspection",
+        "odd",
+    }
     assert found["odd"]["status"] == "manual"
     assert "id=5" not in found["odd"]["evidence"][0]["response"]
     confirmed = [f for f in found.values() if f["status"] == "confirmed"]
-    assert len(confirmed) == 3
+    assert len(confirmed) == 4
     assert all(db.report(f["id"]) for f in confirmed)
     assert db.report(found["odd"]["id"]) is None
 
     db.update_finding(found["odd"]["id"], status="dismissed")
     _, status = run(db, site)
     after = db.findings(site["id"])
-    assert status == "finished" and len(after) == 4
+    assert status == "finished" and len(after) == 5
     assert db.finding(found["odd"]["id"])["status"] == "dismissed"
 
 
@@ -92,7 +98,7 @@ def test_a_failed_step_can_be_resumed(db, site, fake):
     scan_id, status = run(db, site)
     row = db.scan(scan_id)
     assert status == "failed" and "it broke" in row["error"]
-    assert row["done"] == ["hosts", "live", "pages"]
+    assert row["done"] == ["hosts", "live", "pages", "discover"]
     assert db.findings(site["id"])
     fake("nuclei", [])
     fake("httpx", ["fail"])  # finished steps don't run again

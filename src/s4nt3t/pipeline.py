@@ -11,7 +11,9 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import access, checks, reports, templates, tools, vault
+import httpx
+
+from . import access, checks, discover, reports, templates, tools, vault
 from .checks import Client, Hit
 from .db import SEVERITIES, Database
 from .evidence import clean
@@ -23,6 +25,7 @@ STEPS = {
     "hosts": "Find hosts",
     "live": "Check what is live",
     "pages": "Map pages",
+    "discover": "Look deeper",
     "checks": "Look for bugs",
     "confirm": "Confirm findings",
     "access": "Access-control test",
@@ -35,9 +38,18 @@ TITLES = {
     "cors": ("Any website can read signed-in responses (CORS)", "medium"),
     "open-redirect": ("Open redirect", "low"),
     "reflected-input": ("Input is returned without escaping", "medium"),
+    "graphql-introspection": ("GraphQL schema is public", "info"),
+    "leaked-key": ("Possible key in a public script", "medium"),
     "broken-access": ("One account can read another account's data", "high"),
 }
+checks.CHECKS["graphql-introspection"] = discover.graphql
 MAX_PAGES = 500
+NEXT_STEP = {
+    "leaked-key": "Some keys are meant to be public. Read the key owner's documentation to see "
+    "what this kind of key allows, and don't use the key yourself.",
+    "known-vulnerability": "A version match alone is not a bug. Read each advisory and check that "
+    "the site uses the affected feature before you report it.",
+}
 MANUAL = "Open the address and compare it with the evidence. Report it only if you can show harm."
 
 
@@ -189,13 +201,62 @@ class Scan:
                     self.db.add_item(self.id, "page", url)
         self.say(f"  {len(self.values('page'))} pages")
 
+    def discover(self) -> None:
+        assert self.client
+        explorer = discover.Explorer(
+            self.client, self.scope, self.keep_going, self._endpoint, self._page
+        )
+        known = self.values("page")
+        for site in self.values("site"):
+            host = urlsplit(site).netloc
+            mine = [page for page in known if urlsplit(page).netloc == host]
+            explorer.libraries = set()
+            for hit in explorer.explore(site, mine):
+                self._record(hit, *TITLES[hit.kind], "s4nt3t")
+            self._match_libraries(site, explorer.libraries)
+        self.say(f"  {len(self.values('endpoint'))} more addresses")
+
+    def _endpoint(self, found: discover.Endpoint, status: int | None) -> None:
+        data = {
+            "method": found.method,
+            "url": found.url,
+            "source": found.source,
+            "note": found.note,
+            "status": status,
+        }
+        self.db.add_item(self.id, "endpoint", f"{found.method} {found.url}", data)
+
+    def _page(self, url: str) -> None:
+        self.db.add_item(self.id, "page", url)
+
+    def _match_libraries(self, site: str, found: set[tuple[str, str]]) -> None:
+        for name, version in found:
+            data = {"name": name, "version": version, "site": site}
+            self.db.add_item(self.id, "library", f"{site} {name} {version}", data)
+        if not found:
+            return
+        try:
+            matched = discover.advisories(found)
+        except (httpx.HTTPError, ValueError) as exc:
+            self.note(f"Known vulnerabilities could not be looked up: {type(exc).__name__}")
+            return
+        for (name, version), listed in matched.items():
+            hit = discover.library_hit(site, name, version, listed)
+            title = f"{name} {version} has known vulnerabilities"
+            self._record(hit, title, "low", "npm advisories")
+
     def checks(self) -> None:
         assert self.client
         sites = self.values("site")
         if not sites:
             return
         for hit in checks.look(
-            self.client, self.scope, sites, self.values("page"), self.keep_going
+            self.client,
+            self.scope,
+            sites,
+            self.values("page"),
+            self.keep_going,
+            skip=discover.risky,
         ):
             title, severity = TITLES[hit.kind]
             self._record(hit, title, severity, "s4nt3t")
@@ -291,7 +352,13 @@ class Scan:
             return
         try:
             for hit, status in access.run(
-                self.client, self.scope, accounts, seeds, self.keep_going, self.say
+                self.client,
+                self.scope,
+                accounts,
+                seeds,
+                self.keep_going,
+                self.say,
+                skip=discover.risky,
             ):
                 self._record_access(hit, status)
         except access.AccessError as exc:

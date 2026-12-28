@@ -89,10 +89,16 @@ def _links(base: str, body: str) -> Iterator[str]:
             continue
 
 
-def _wanted(scope: Scope, url: str) -> bool:
+def _never(_url: str) -> bool:
+    return False
+
+
+def _wanted(scope: Scope, url: str, skip: Callable[[str], bool]) -> bool:
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or _STATIC.search(parts.path):
         return False
+    if skip(url):
+        return False  # an address that may change something, such as /logout
     return scope.check_url(url).allowed
 
 
@@ -103,12 +109,17 @@ def crawl(
     seeds: list[str],
     keep_going: Callable[[], None],
     limit: int = CRAWL_PER_ACCOUNT,
+    skip: Callable[[str], bool] = _never,
 ) -> dict[str, Snapshot]:
-    """Browse as one account from the seed pages and return each page it reached."""
+    """Browse as one account from the seed pages and return each page it reached.
+
+    Addresses that `skip` marks as state-changing are left alone: a signed-in GET to
+    /logout or /user/delete could end the session or alter data, so the crawl avoids them.
+    """
     seen: dict[str, Snapshot] = {}
     queue: list[str] = []
     for seed in seeds:
-        if _wanted(scope, seed) and seed not in queue:
+        if _wanted(scope, seed, skip) and seed not in queue:
             queue.append(seed)
     while queue and len(seen) < limit:
         keep_going()
@@ -121,7 +132,7 @@ def crawl(
         seen[url] = shot
         if shot.status == 200 and len(seen) < limit:
             for link in _links(url, shot.body):
-                if link not in seen and link not in queue and _wanted(scope, link):
+                if link not in seen and link not in queue and _wanted(scope, link, skip):
                     queue.append(link)
     return seen
 
@@ -163,6 +174,7 @@ def run(
     keep_going: Callable[[], None],
     say: Callable[[str], None] = lambda _t: None,
     max_urls: int = MAX_URLS,
+    skip: Callable[[str], bool] = _never,
 ) -> Iterator[tuple[Hit, str]]:
     """Yield (finding, status) pairs. status is 'confirmed' or 'manual'.
 
@@ -184,7 +196,7 @@ def run(
     for account in accounts:
         keep_going()
         say(f"  Browsing as account {account['label']}...")
-        pages = crawl(client, scope, account["headers"], seeds, keep_going)
+        pages = crawl(client, scope, account["headers"], seeds, keep_going, skip=skip)
         owned[account["label"]] = pages
         for url in pages:
             if url not in order:

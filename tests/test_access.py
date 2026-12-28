@@ -158,6 +158,20 @@ def results(client, site, accts):
     return list(access.run(client, client.scope, accts, seeds, lambda: None))
 
 
+def test_crawl_skips_risky_addresses(client, site):
+    # A signed-in GET to a state-changing address (e.g. /logout) must be left alone.
+    pages = access.crawl(
+        client,
+        client.scope,
+        {"Cookie": "sid=a"},
+        [site.base + "/"],
+        lambda: None,
+        skip=lambda url: "/safe" in url,
+    )
+    assert any("/doc" in url for url in pages)
+    assert not any("/safe" in url for url in pages)
+
+
 def test_finds_cross_account_read(client, site):
     hits = results(client, site, two_accounts(site))
     kinds = {hit.kind for hit, _ in hits}

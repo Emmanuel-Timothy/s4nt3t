@@ -28,6 +28,7 @@ It opens on your own computer only, at an address that holds a private token.
 ```sh
 s4nt3t program add acme --allow '*.example.com' --exclude pay.example.com --exclude /logout
 s4nt3t scan acme            # Ctrl+C stops it, --resume continues it, --deep runs more checks
+s4nt3t map acme             # sites, libraries and addresses it found
 s4nt3t findings acme
 s4nt3t finding 3            # evidence for one finding
 s4nt3t report 3 --edit      # then --reviewed, then --export report.md
@@ -59,6 +60,15 @@ s4nt3t program add juice --allow 127.0.0.1:3000 --local --rate 40 --rules-ok
 s4nt3t scan juice
 ```
 
+## What it looks for
+
+- **In pages:** exposed Git and settings files, folder listings, unsafe CORS, open redirects and unescaped input, plus the nuclei checks that only read.
+- **In scripts:** hidden addresses and leaked keys. A key is masked in the evidence and never tried.
+- **In APIs:** endpoints listed by OpenAPI and GraphQL descriptions. Only plain GET addresses are opened. The rest are listed for you to check by hand.
+- **In libraries:** JavaScript libraries with published vulnerabilities. A version match alone is never marked as confirmed.
+
+Addresses that sound like they change something, such as `/logout` or `/user/delete`, are listed and not opened by S4nt3t's own checks. The crawler and nuclei can still open them, so exclude the ones that matter.
+
 ## How it stays in scope
 
 All scanner web traffic goes through one local gateway, which reads each full request before it leaves.
@@ -69,7 +79,7 @@ All scanner web traffic goes through one local gateway, which reads each full re
 - Private addresses are blocked unless you mark the program as a practice target.
 - If the gateway stops, the scan stops.
 
-Two things don't pass through it: subfinder's lookups, which ask public data sources, and ordinary DNS lookups. A GET request can still change something on a badly built site, so exclude paths such as `/logout` or `/delete`.
+Three things don't pass through it: subfinder's lookups, which ask public data sources, ordinary DNS lookups, and library lookups, which send only a library's name and version to npm's public advisory service. A GET request can still change something on a badly built site, so exclude paths such as `/logout` or `/delete`.
 
 Data is kept in `~/.s4nt3t`. Set `S4NT3T_HOME` to move it.
 

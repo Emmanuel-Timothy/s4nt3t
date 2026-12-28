@@ -210,6 +210,30 @@ def findings(db: Database, args: argparse.Namespace) -> None:
         print(f"      {_printable(r['url'])}")
 
 
+def show_map(db: Database, args: argparse.Namespace) -> None:
+    program = _program(db, args.program)
+    past = db.scans(program["id"])
+    if not past:
+        print("No scans yet.")
+        return
+    found = db.scan_map(past[0]["id"])
+    for site in found["sites"]:
+        data = site["data"]
+        print(_printable(f"{site['value']}  {data.get('status')}  {data.get('title', '')}"))
+        if data.get("tech"):
+            print(_printable(f"  uses {', '.join(data['tech'])}"))
+    for library in found["libraries"]:
+        data = library["data"]
+        print(_printable(f"  library {data['name']} {data['version']} on {data['site']}"))
+    print(f"{len(found['pages'])} pages, {len(found['endpoints'])} more addresses")
+    for endpoint in found["endpoints"]:
+        data = endpoint["data"]
+        status = data["status"] or "-"
+        print(_printable(f"  {data['method']:<8} {status!s:<4} {data['url']}  ({data['source']})"))
+        if data["note"]:
+            print(f"                {data['note']}")
+
+
 def _printable(text: str) -> str:
     """Text from a target can't be allowed to control the terminal."""
     return "".join(c if c.isprintable() or c in "\n\t" else "?" for c in text)
@@ -344,6 +368,7 @@ def parser() -> argparse.ArgumentParser:
     for name, run, text in (
         ("stop", stop, "stop a running scan"),
         ("status", status, "show the latest scan"),
+        ("map", show_map, "show the sites, libraries and addresses it found"),
     ):
         each = commands.add_parser(name, help=text)
         each.add_argument("program")
