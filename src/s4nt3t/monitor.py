@@ -192,6 +192,11 @@ def compare(db: Database, scan_id: int) -> list[dict] | None:
         new = [t for t in item["data"].get("tech") or [] if t not in sites.get(site, ())]
         if new and site not in fresh:
             add("tech", f"{', '.join(new)} on {site}")
+    libraries = {i["value"] for i in db.items_of(earlier, "library")}
+    for item in db.items(scan_id, "library"):
+        data = item["data"]
+        if item["value"] not in libraries and origin(data["site"]) not in fresh:
+            add("tech", f"{data['name']} {data['version']} on {origin(data['site'])}")
     for finding in db.findings(row["program_id"]):
         if finding["first_seen"] > earlier[0]["finished"] and finding["status"] != "dismissed":
             where = f"{finding['title']} at {shape(finding['url'])}"

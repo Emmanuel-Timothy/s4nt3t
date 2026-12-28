@@ -137,3 +137,6 @@ th { font-weight: 600; color: var(--soft); }
 .alert.seen { color: var(--soft); }
 .kind { flex: 0 0 9rem; font-weight: 600; }
 select { font: inherit; color: var(--ink); background: var(--ground); border: 1px solid var(--soft); border-radius: 4px; padding: 0.5rem 0.65rem; }
+.address { overflow-wrap: anywhere; min-width: 14rem; }
+.plain { list-style: none; padding: 0; overflow-wrap: anywhere; }
+details { margin-top: 1.5rem; }

@@ -384,3 +384,18 @@ def test_scans_that_ran_fewer_steps_are_not_compared(db, program):
         db.update_scan(scan_id, done=steps)
         assert (monitor.compare(db, scan_id) is not None) is compared
         db.update_scan(scan_id, done=[*steps, "compare"], status="finished", finished=time.time())
+
+
+def test_a_new_library_version_is_new_software(past, db, program):
+    for version, expected in (
+        ("1.0.0", None),
+        ("1.0.0", []),
+        ("2.0.0", [f"jquery 2.0.0 on {SITE}"]),
+    ):
+        scan_id = db.create_scan(program["id"])
+        db.add_item(scan_id, "site", SITE)
+        data = {"name": "jquery", "version": version, "site": SITE}
+        db.add_item(scan_id, "library", f"{SITE} jquery {version}", data)
+        found = monitor.compare(db, scan_id)
+        db.update_scan(scan_id, status="finished", finished=time.time())
+        assert (found and [a["value"] for a in found]) == expected

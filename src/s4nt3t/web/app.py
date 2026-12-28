@@ -236,6 +236,17 @@ def create_app(token: str) -> FastAPI:
         get_program(db, program_id)
         return JSONResponse(live_state(db, program_id))
 
+    @app.get("/programs/{program_id}/map")
+    def map_page(request: Request, db: Db, program_id: int):
+        program = get_program(db, program_id)
+        scan = next(iter(db.scans(program_id)), None)
+        if not scan:
+            return RedirectResponse(f"/programs/{program_id}", 303)
+        found = db.scan_map(scan["id"])
+        return show(
+            request, db, "map.html", program=program, scan=scan, current=program_id, **found
+        )
+
     @app.get("/programs/{program_id}/edit")
     def edit_program(request: Request, db: Db, program_id: int):
         program = get_program(db, program_id)

@@ -1,3 +1,4 @@
+import json
 import secrets
 import shutil
 import threading
@@ -8,6 +9,20 @@ import pytest
 
 from s4nt3t.db import Database
 from s4nt3t.programs import build, scope_of
+
+FAKE_KEY = "AKIA" + "Q7ZT3WM5KX9RB2LD"
+SCRIPT = f"""/*! Bootstrap v3.3.7 */ import "./part.js";
+get("/api/items?sort=x"); get("/api/gone"); get("/account/delete"); get("/admin/users");
+get(`/api/items/${{id}}`); const key = "{FAKE_KEY}"; const sample = "AKIAIOSFODNN7EXAMPLE";"""
+SPEC = {
+    "openapi": "3.0.0",
+    "servers": [{"url": "/v1"}],
+    "paths": {
+        "/find": {"get": {"parameters": [{"name": "q", "in": "query"}]}},
+        "/find/{id}": {"get": {}, "delete": {}},
+        "/find/export": {"post": {}},
+    },
+}
 
 
 class Target(ThreadingHTTPServer):
@@ -72,6 +87,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(body="ref: refs/heads/main\n", kind="text/plain")
         if parts.path == "/files/":
             return self.reply(body="<title>Index of /files/</title><a href='a'>a</a>")
+        if parts.path == "/app.js":
+            return self.reply(body=SCRIPT, kind="application/javascript")
+        if parts.path == "/part.js":
+            return self.reply(body='fetch("/api/hidden")', kind="application/javascript")
+        if parts.path in ("/api/items", "/api/hidden"):
+            return self.reply(body="[]" * 200, kind="application/json")
+        if parts.path == "/openapi.json":
+            return self.reply(body=json.dumps(SPEC), kind="application/json")
+        if parts.path == "/graphql" and "__schema" in query.get("query", ""):
+            schema = {
+                "queryType": {"name": "Q", "fields": [{"name": "users"}]},
+                "mutationType": {"name": "M", "fields": [{"name": "deleteUser"}]},
+                "types": [{"name": "Q"}],
+            }
+            return self.reply(body=json.dumps({"data": {"__schema": schema}}))
+        if parts.path == "/app":
+            return self.reply(
+                body="<script src='https://cdn.test/ajax/libs/jquery/2.2.4/jquery.min.js'></script>"
+                "<script src='/app.js'></script>"
+            )
         if parts.path == "/":
             return self.reply(body="<a href='/search?q=hi'>s</a>")
         return self.reply(404, "missing")

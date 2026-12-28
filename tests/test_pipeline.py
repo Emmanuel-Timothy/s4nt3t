@@ -72,18 +72,24 @@ def test_full_scan_then_rescan(db, site):
     scan_id, status = run(db, site)
     assert (status, db.scan(scan_id)["error"]) == ("finished", "")
     found = {f["kind"]: f for f in db.findings(site["id"])}
-    assert set(found) == {"exposed-git", "reflected-input", "open-redirect", "odd"}
+    assert set(found) == {
+        "exposed-git",
+        "reflected-input",
+        "open-redirect",
+        "graphql-introspection",
+        "odd",
+    }
     assert found["odd"]["status"] == "manual"
     assert "id=5" not in found["odd"]["evidence"][0]["response"]
     confirmed = [f for f in found.values() if f["status"] == "confirmed"]
-    assert len(confirmed) == 3
+    assert len(confirmed) == 4
     assert all(db.report(f["id"]) for f in confirmed)
     assert db.report(found["odd"]["id"]) is None
 
     db.update_finding(found["odd"]["id"], status="dismissed")
     _, status = run(db, site)
     after = db.findings(site["id"])
-    assert status == "finished" and len(after) == 4
+    assert status == "finished" and len(after) == 5
     assert db.finding(found["odd"]["id"])["status"] == "dismissed"
 
 
@@ -92,7 +98,7 @@ def test_a_failed_step_can_be_resumed(db, site, fake):
     scan_id, status = run(db, site)
     row = db.scan(scan_id)
     assert status == "failed" and "it broke" in row["error"]
-    assert row["done"] == ["hosts", "live", "pages"]
+    assert row["done"] == ["hosts", "live", "pages", "discover"]
     assert db.findings(site["id"])
     fake("nuclei", [])
     fake("httpx", ["fail"])  # finished steps don't run again
@@ -187,7 +193,7 @@ def test_a_rescan_reports_what_changed(db, site, fake, target, monkeypatch):
     assert status == "finished" and db.alerts() == []
     assert "starting point" in " ".join(db.scan(scan_id)["notes"])
 
-    target.files["/app.js"] = "two()"
+    target.files["/app.js"] = 'two(); get("/api/items"); get("/account/delete")'
     target.files["/random.js"] = None  # answers differently every time
     crawl(*before, ("/admin", 200), ("/gone", 404), ("/random.js", 200))
     run(db, site)
@@ -195,8 +201,17 @@ def test_a_rescan_reports_what_changed(db, site, fake, target, monkeypatch):
         ("changed", target.base + "/app.js"),
         ("script", target.base + "/random.js"),
         ("page", target.base + "/admin"),
+        ("page", target.base + "/api/items"),
+        ("endpoint", target.base + "/account/delete"),
     }
-    assert shown == ["3 new on practice"]
+    assert shown == ["5 new on practice"]
     db.see_alerts()
     run(db, site)
     assert db.alerts(unseen=True) == [] and len(shown) == 1
+
+
+def test_a_described_page_keeps_the_status_the_crawl_saw(db, site):
+    scan_id = db.create_scan(site["id"])
+    db.add_item(scan_id, "page", "https://a.example/x", {"status": 404})
+    Scan(db, scan_id)._page("https://a.example/x")
+    assert db.items(scan_id, "page")[0]["data"] == {"status": 404}
