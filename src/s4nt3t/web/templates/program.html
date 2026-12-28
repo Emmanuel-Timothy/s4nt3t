@@ -28,6 +28,7 @@
     <div id="gate" class="ticks" aria-hidden="true">{% for ok in state.gate %}<i{% if not ok %} class="stopped"{% endif %}></i>{% endfor %}</div>
     <figcaption><b id="sent">{{ state.sent }}</b> requests let through, <b id="blocked">{{ state.blocked }}</b> stopped at the gateway</figcaption>
   </figure>
+  <p><a href="/programs/{{ program.id }}/map">See what the scan mapped</a></p>
   {% if scan.error %}<p class="error">{{ scan.error }}</p>{% endif %}
   {% for n in scan.notes %}<p class="help">{{ n }}</p>{% endfor %}
   {% if blocked %}

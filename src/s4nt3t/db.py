@@ -211,6 +211,10 @@ class Database:
             "SELECT value, data FROM items WHERE scan_id=? AND kind=? ORDER BY rowid", scan_id, kind
         )
 
+    def scan_map(self, scan_id: int) -> dict[str, list[dict[str, Any]]]:
+        kinds = {"sites": "site", "pages": "page", "libraries": "library", "endpoints": "endpoint"}
+        return {name: self.items(scan_id, kind) for name, kind in kinds.items()}
+
     def log_request(
         self, scan_id: int, method: str, url: str, status: int | None, blocked: str | None = None
     ) -> None:
