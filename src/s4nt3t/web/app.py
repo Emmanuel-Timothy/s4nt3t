@@ -26,6 +26,7 @@ from .. import programs, reports, tools
 from ..db import Database, ScanBusy, home
 from ..pipeline import STEPS
 from ..scope import ScopeError
+from . import ctf
 
 HERE = Path(__file__).parent
 COOKIE = "s4nt3t"
@@ -341,6 +342,7 @@ def create_app(token: str) -> FastAPI:
         disposition = {"Content-Disposition": f'attachment; filename="{name}"'}
         return PlainTextResponse(body, headers=disposition, media_type="text/markdown")
 
+    ctf.add_routes(app, open_db, show, Safe)
     return app
 
 

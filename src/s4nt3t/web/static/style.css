@@ -83,7 +83,12 @@ input:not([type=checkbox]), textarea {
 .stack > button { margin-top: 1.5rem; }
 .stack input[type=number] { max-width: 8rem; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0 1.5rem; margin-top: 1.1rem; }
-#body, #allow, #exclude, #headers, pre, code { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace; font-size: 0.9rem; }
+#body, #allow, #exclude, #headers, #text, #keys, #flag_format, pre, code { font-family: ui-monospace, "Cascadia Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace; font-size: 0.9rem; }
+
+.flag { margin: 0 0 0.9rem; }
+.flag code { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+.result { border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
+.result pre { max-height: 14rem; }
 
 /* The gateway line: each mark is a real request. Ones let through cross it, stopped ones don't. */
 .gate { margin: 1.5rem 0 1rem; }
