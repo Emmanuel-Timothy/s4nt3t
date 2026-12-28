@@ -66,13 +66,18 @@ def _plain(text: str) -> str:
     return re.sub(r"([\\`*_\[\]<>#|])", r"\\\1", " ".join(text.split()))
 
 
-def _steps(finding: dict) -> str:
+def replay(finding: dict) -> str:
+    """A command that sends the request again."""
     extra = ""
     if finding["kind"] == "cors" and finding["evidence"]:
         origin = re.search(r"(?mi)^origin: (\S+)$", finding["evidence"][0]["request"])
         extra = " -H " + shlex.quote(f"Origin: {origin.group(1)}") if origin else ""
-    command = f"curl -i{extra} {shlex.quote(finding['url'])}"
-    return f"1. Send this request:\n\n{fence(command)}\n\n2. Compare the reply with the evidence."
+    return f"curl -i{extra} {shlex.quote(finding['url'])}"
+
+
+def _steps(finding: dict) -> str:
+    command = fence(replay(finding))
+    return f"1. Send this request:\n\n{command}\n\n2. Compare the reply with the evidence."
 
 
 def write(finding: dict) -> str:

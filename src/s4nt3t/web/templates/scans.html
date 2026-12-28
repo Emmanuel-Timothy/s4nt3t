@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Scans{% endblock %}
+{% block main %}
+<h1>Scans</h1>
+{% set able = programs | selectattr("rules_ok") | list %}
+{% if able %}
+<form class="filters" method="post" action="/scans">{{ parts.key() }}
+  <label>Program <select name="program_id">{% for p in able %}<option value="{{ p.id }}" {% if p.id == current %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+  <label class="tick"><input type="checkbox" name="deep" value="true"> Deep scan, which takes much longer</label>
+  <button>Start scan</button>
+</form>
+{% else %}<p>Scans are locked until you open a program, choose Edit program, and confirm that you read its rules.</p>{% endif %}
+{% if rows %}
+<div class="scroll"><table class="list" {% if rows | selectattr("status", "in", ["queued", "running"]) | list %}data-refresh{% endif %}>
+  <thead><tr><th>Started</th>{% if not current %}<th>Program</th>{% endif %}<th>Status</th><th>Type</th><th>Took</th><th>Let through</th><th>Stopped</th></tr></thead>
+  <tbody>
+  {% for s in rows %}
+  {% set sum = totals.get(s.id, {"sent": 0, "blocked": 0}) %}
+  <tr>
+    <td class="when"><a href="/scans/{{ s.id }}">{{ s.started | when }}</a></td>
+    {% if not current %}<td>{{ names[s.program_id] }}</td>{% endif %}
+    <td>{{ parts.scan_state(s) }}{% if s.status == "running" and s.step %}<span class="sub">{{ STEPS.get(s.step, s.step) }}</span>{% elif s.error %}<span class="sub">{{ s.error }}</span>{% endif %}</td>
+    <td>{{ "Deep" if s.deep else "Normal" }}</td>
+    <td class="num">{{ duration(s) }}</td>
+    <td class="num">{{ sum.sent }}</td>
+    <td class="num">{{ sum.blocked }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<h2>No scans yet</h2><p>Your scans and their results will be listed here.</p>{% endif %}
+{% endblock %}

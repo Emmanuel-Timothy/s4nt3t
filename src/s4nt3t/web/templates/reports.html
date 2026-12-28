@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts with context %}
+{% block title %}Reports{% endblock %}
+{% block main %}
+<h1>Reports</h1>
+<p>Check each report against its evidence and mark it as reviewed. Then you can download it.</p>
+{% if rows %}
+<div class="scroll"><table class="list">
+  <thead><tr><th>Severity</th><th>Report</th>{% if not current %}<th>Program</th>{% endif %}<th>State</th><th>Changed</th><th><span class="hide">Download</span></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td>{{ parts.severity(r.severity) }}</td>
+    <td class="wide"><a href="/findings/{{ r.finding_id }}/report">{{ r.title }}</a><span class="sub">{{ r.url }}</span></td>
+    {% if not current %}<td>{{ names[r.program_id] }}</td>{% endif %}
+    <td><span class="state {{ 'confirmed' if r.reviewed else 'manual' }}">{{ "Reviewed" if r.reviewed else "To review" }}</span></td>
+    <td class="when">{{ r.updated | when }}</td>
+    <td class="end">{% if r.reviewed %}<a href="/findings/{{ r.finding_id }}/report.md">Download</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<h2>No reports yet</h2><p>S4nt3t drafts one for each finding it confirms. You can also write one from any finding.</p>{% endif %}
+{% endblock %}

@@ -13,7 +13,7 @@ import webbrowser
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import urlsplit
+from urllib.parse import urlencode
 
 import uvicorn
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -23,9 +23,10 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import programs, reports, tools
-from ..db import Database, ScanBusy, home
+from ..db import SEVERITIES, Database, ScanBusy, home
 from ..pipeline import STEPS
 from ..scope import ScopeError
+from . import views as data
 
 HERE = Path(__file__).parent
 COOKIE = "s4nt3t"
@@ -76,7 +77,16 @@ def create_app(token: str) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     views = Jinja2Templates(directory=HERE / "templates")
     form_key = hashlib.sha256(f"form:{token}".encode()).hexdigest()
-    views.env.globals.update(form_key=form_key, STEPS=STEPS, STATUS_NAMES=STATUS_NAMES)
+    views.env.globals.update(
+        form_key=form_key,
+        STEPS=STEPS,
+        STATUS_NAMES=STATUS_NAMES,
+        SEVERITIES=SEVERITIES,
+        MENU=data.MENU,
+        menu_link=data.menu_link,
+        web_link=data.web_link,
+        duration=data.duration,
+    )
     views.env.filters["when"] = lambda at: time.strftime("%d %b %Y, %H:%M", time.localtime(at))
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
@@ -103,6 +113,7 @@ def create_app(token: str) -> FastAPI:
 
     def show(request: Request, db: Database | None, name: str, code: int = 200, **values):
         values["programs"] = db.programs() if db else []
+        values["names"] = {p["id"]: p["name"] for p in values["programs"]}
         return views.TemplateResponse(request, name, values, status_code=code)
 
     def get_program(db: Database, program_id: int) -> dict:
@@ -138,12 +149,28 @@ def create_app(token: str) -> FastAPI:
         rows = db.programs()
         if not rows:
             return RedirectResponse("/programs/new", 303)
+        findings = data.open_findings(db)
+        last = {}
+        for scan in db.scans():
+            last.setdefault(scan["program_id"], scan)
         for row in rows:
-            found = db.findings(row["id"])
-            row["confirmed"] = sum(f["status"] == "confirmed" for f in found)
-            row["manual"] = sum(f["status"] == "manual" for f in found)
-            row["scan"] = next(iter(db.scans(row["id"])), None)
-        return show(request, db, "index.html", rows=rows)
+            found = [f for f in findings if f["program_id"] == row["id"]]
+            row |= {
+                "bar": data.severity_bar(found),
+                "open": len(found),
+                "scan": last.get(row["id"]),
+            }
+        return show(
+            request,
+            db,
+            "index.html",
+            section="overview",
+            rows=rows,
+            bar=data.severity_bar(findings),
+            total=len(findings),
+            manual=sum(f["status"] == "manual" for f in findings),
+            unreviewed=sum(not r["reviewed"] for r in db.reports()),
+        )
 
     @app.get("/programs/new")
     def new_program(request: Request, db: Db):
@@ -212,8 +239,8 @@ def create_app(token: str) -> FastAPI:
             )
         return RedirectResponse(f"/programs/{saved}", 303)
 
-    def live_state(db: Database, program_id: int) -> dict:
-        scan = next(iter(db.scans(program_id)), None)
+    def live_state(db: Database, program_id: int, scan: dict | None = None) -> dict:
+        scan = scan or next(iter(db.scans(program_id)), None)
         found = [f for f in db.findings(program_id) if f["status"] != "dismissed"]
         state = {"scan": scan, "findings": len(found), "gate": [], "sent": 0, "blocked": 0}
         if scan:
@@ -226,7 +253,7 @@ def create_app(token: str) -> FastAPI:
     def program_page(request: Request, db: Db, program_id: int):
         program = get_program(db, program_id)
         state = live_state(db, program_id)
-        groups = {s: db.findings(program_id, s) for s in STATUS_NAMES}
+        findings = data.open_findings(db, program_id)
         scan = state["scan"]
         blocked = db.blocked_summary(scan["id"]) if scan else []
         ready = all(row["ok"] for row in tools.doctor()) if not scan else True
@@ -236,8 +263,11 @@ def create_app(token: str) -> FastAPI:
             "program.html",
             program=program,
             current=program_id,
+            section="overview",
             state=state,
-            groups=groups,
+            findings=findings,
+            bar=data.severity_bar(findings),
+            sites=data.sites(db, program_id),
             blocked=blocked,
             ready=ready,
         )
@@ -251,6 +281,91 @@ def create_app(token: str) -> FastAPI:
     def edit_program(request: Request, db: Db, program_id: int):
         program = get_program(db, program_id)
         return show(request, db, "program_form.html", program=program, error="", current=program_id)
+
+    def chosen(db: Database, program: str) -> int | None:
+        """The program picked in the menu, or None for all of them."""
+        if not program:
+            return None
+        if not program.isdecimal():
+            raise HTTPException(404, "That program doesn't exist.")
+        return get_program(db, int(program))["id"]
+
+    @app.get("/assets")
+    def assets_page(request: Request, db: Db, program: str = "", q: str = "", tech: str = ""):
+        current = chosen(db, program)
+        rows = data.sites(db, current)
+        return show(
+            request,
+            db,
+            "assets.html",
+            section="assets",
+            current=current,
+            total=len(rows),
+            rows=data.pick_sites(rows, q, tech),
+            techs=sorted({t for r in rows for t in r["tech"]}, key=str.lower),
+            silent=data.silent_hosts(db, current),
+            q=q,
+            tech=tech,
+        )
+
+    @app.get("/assets/site")
+    def site_page(request: Request, db: Db, program: str, url: str):
+        current = chosen(db, program)
+        site = next((s for s in data.sites(db, current) if s["url"] == url), None)
+        if current is None or not site:
+            raise HTTPException(404, "No scan has seen that site.")
+        here = data.origin(url)
+        return show(
+            request,
+            db,
+            "site.html",
+            section="assets",
+            current=current,
+            site=site,
+            pages=[p for p in db.latest_items("page", current) if data.origin(p["value"]) == here],
+            findings=[f for f in data.open_findings(db, current) if data.origin(f["url"]) == here],
+        )
+
+    @app.get("/scans")
+    def scans_page(request: Request, db: Db, program: str = ""):
+        current = chosen(db, program)
+        return show(
+            request,
+            db,
+            "scans.html",
+            section="scans",
+            current=current,
+            rows=db.scans(current),
+            totals=db.request_totals(),
+        )
+
+    @app.post("/scans", dependencies=Safe)
+    def scan_any(db: Db, program_id: Annotated[int, Form()], deep: Annotated[bool, Form()] = False):
+        return scan(db, program_id, deep)
+
+    @app.get("/scans/{scan_id}")
+    def scan_page(request: Request, db: Db, scan_id: int):
+        scan = db.scan(scan_id)
+        if not scan:
+            raise HTTPException(404, "That scan doesn't exist.")
+        return show(
+            request,
+            db,
+            "scan.html",
+            section="scans",
+            current=scan["program_id"],
+            program=get_program(db, scan["program_id"]),
+            state=live_state(db, scan["program_id"], scan),
+            blocked=db.blocked_summary(scan_id),
+            counts={kind: len(db.items(scan_id, kind)) for kind in ("host", "site", "page")},
+            findings=[f for f in db.findings(scan["program_id"]) if f["last_scan"] == scan_id],
+        )
+
+    @app.get("/reports")
+    def reports_page(request: Request, db: Db, program: str = ""):
+        current = chosen(db, program)
+        rows = db.reports(current)
+        return show(request, db, "reports.html", section="reports", current=current, rows=rows)
 
     @app.post("/programs/{program_id}/scan", dependencies=Safe)
     def scan(
@@ -280,18 +395,74 @@ def create_app(token: str) -> FastAPI:
         db.request_stop(program_id)
         return RedirectResponse(f"/programs/{program_id}", 303)
 
+    @app.get("/findings")
+    def findings_page(
+        request: Request,
+        db: Db,
+        program: str = "",
+        q: str = "",
+        severity: str = "",
+        status: str = "",
+    ):
+        current = chosen(db, program)
+        every = data.worst_first(db.findings(current))
+        return show(
+            request,
+            db,
+            "findings.html",
+            section="findings",
+            current=current,
+            every=len(every),
+            rows=data.pick_findings(every, q, severity, status),
+            q=q,
+            severity=severity,
+            status=status,
+        )
+
+    @app.post("/findings", dependencies=Safe)
+    def change_findings(
+        db: Db,
+        action: Annotated[str, Form()],
+        chosen_ids: Annotated[list[int] | None, Form()] = None,
+        program: Annotated[str, Form()] = "",
+        q: Annotated[str, Form()] = "",
+        severity: Annotated[str, Form()] = "",
+        status: Annotated[str, Form()] = "",
+    ):
+        if action not in ("dismiss", "reopen"):
+            raise HTTPException(400, "Findings can only be dismissed or reopened here.")
+        for finding_id in chosen_ids or []:
+            finding = get_finding(db, finding_id)
+            if action == "dismiss":
+                db.update_finding(finding_id, status="dismissed")
+            elif finding["status"] == "dismissed":  # reopening must not undo a confirmation
+                db.update_finding(finding_id, status="candidate")
+        filters = {"program": program, "q": q, "severity": severity, "status": status}
+        kept = urlencode({k: v for k, v in filters.items() if v})
+        return RedirectResponse(f"/findings?{kept}" if kept else "/findings", 303)
+
     @app.get("/findings/{finding_id}")
     def finding_page(request: Request, db: Db, finding_id: int):
         finding = get_finding(db, finding_id)
-        linkable = urlsplit(finding["url"]).scheme in ("http", "https")
+        weakness, impact, fix = reports.TEXT.get(finding["kind"].split(":")[0], ("", "", ""))
+        alike = [
+            f
+            for f in data.open_findings(db, finding["program_id"])
+            if f["kind"] == finding["kind"] and f["id"] != finding_id
+        ]
         return show(
             request,
             db,
             "finding.html",
             finding=finding,
-            linkable=linkable,
+            weakness=weakness,
+            impact=impact,
+            fix=fix,
+            alike=alike,
+            replay=reports.replay(finding),
             report=db.report(finding_id),
             current=finding["program_id"],
+            section="findings",
         )
 
     @app.post("/findings/{finding_id}/status", dependencies=Safe)
@@ -312,6 +483,7 @@ def create_app(token: str) -> FastAPI:
             finding=finding,
             report=reports.get_or_draft(db, finding_id),
             current=finding["program_id"],
+            section="reports",
         )
 
     @app.post("/findings/{finding_id}/report", dependencies=Safe)
